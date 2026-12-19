@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gemini 실시간 한↔영 번역기 (통합본)</title>
+  <title>Gemini 실시간 한↔영 번역기 (3.5 고정)</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { max-width: 640px; margin: 24px auto; padding: 16px; background: #f4f6f9; color: #222; }
@@ -67,12 +67,12 @@
     </div>
   </div>
 
-  <div class="model-info" id="modelInfo">적용 모델: 자동 탐색 대기 중</div>
+  <div class="model-info" id="modelInfo">적용 모델: gemini-3.5-flash</div>
 </div>
 
 <script>
+  const FIXED_MODEL = 'gemini-3.5-flash';
   const STORAGE_KEY = 'gemini_translator_api_key';
-  const MODEL_STORAGE_KEY = 'gemini_translator_active_model';
 
   const apiKeyInput = document.getElementById('apiKeyInput');
   const saveKeyBtn = document.getElementById('saveKeyBtn');
@@ -91,65 +91,22 @@
   let debounceTimer = null;
   let isRecording = false;
   let abortController = null;
-  let cachedModels = [];
 
-  // 저장된 API 키 불러오기
   const savedKey = localStorage.getItem(STORAGE_KEY);
-  const savedModel = localStorage.getItem(MODEL_STORAGE_KEY);
   if (savedKey) apiKeyInput.value = savedKey;
-  if (savedModel) modelInfo.textContent = `적용 모델: ${savedModel}`;
+  modelInfo.textContent = `적용 모델: ${FIXED_MODEL}`;
 
-  saveKeyBtn.addEventListener('click', async () => {
+  saveKeyBtn.addEventListener('click', () => {
     const key = apiKeyInput.value.trim();
     if (!key) {
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(MODEL_STORAGE_KEY);
-      cachedModels = [];
-      modelInfo.textContent = '적용 모델: 자동 탐색 대기 중';
       statusText.textContent = 'API 키가 삭제되었습니다.';
       return;
     }
     localStorage.setItem(STORAGE_KEY, key);
-    cachedModels = [];
-    statusText.textContent = 'API 키 저장 완료! 사용 가능한 모델 확인 중...';
-    await resolveAvailableModels(key);
+    statusText.textContent = 'API 키 저장 완료! 번역할 내용을 입력하거나 말씀하세요.';
     if (inputText.value.trim()) translateText(inputText.value);
   });
-
-  // 404 오류 방지: 내 API 키에서 실제로 호출 가능한 Flash 모델 자동 조회
-  async function resolveAvailableModels(apiKey) {
-    if (cachedModels.length > 0) return cachedModels;
-    try {
-      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-        headers: { 'x-goog-api-key': apiKey }
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        statusText.textContent = `모델 조회 오류 (${res.status}): ${data.error?.message || '키를 확인하세요.'}`;
-        return [];
-      }
-
-      const valid = (data.models || [])
-        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map(m => m.name.replace(/^models\//, ''));
-
-      // 빠른 응답을 위해 flash 계열을 최우선 정렬
-      const flashModels = valid.filter(name => name.includes('flash'));
-      const otherModels = valid.filter(name => !name.includes('flash'));
-      cachedModels = [...flashModels, ...otherModels];
-
-      if (cachedModels.length > 0) {
-        const current = cachedModels[0];
-        localStorage.setItem(MODEL_STORAGE_KEY, current);
-        modelInfo.textContent = `적용 모델: ${current}`;
-        statusText.textContent = '준비 완료! 번역할 내용을 입력하거나 말씀하세요.';
-      }
-      return cachedModels;
-    } catch {
-      statusText.textContent = '네트워크 오류로 모델 목록을 불러오지 못했습니다.';
-      return [];
-    }
-  }
 
   async function translateText(text) {
     const trimmed = text.trim();
@@ -170,12 +127,6 @@
 
     statusText.textContent = 'Gemini로 번역 중...';
 
-    const models = await resolveAvailableModels(apiKey);
-    const activeModel = localStorage.getItem(MODEL_STORAGE_KEY);
-    const candidates = models.length > 0
-      ? (activeModel && models.includes(activeModel) ? [activeModel, ...models.filter(m => m !== activeModel)] : models)
-      : [activeModel || 'gemini-2.5-flash'];
-
     const [src, dst] = directionEl.value.split('-');
     const sourceLabel = src === 'ko' ? 'Korean' : 'English';
     const targetLabel = dst === 'en' ? 'English' : 'Korean';
@@ -183,49 +134,39 @@
       ? 'Use clear, polite, natural business/meeting tone.'
       : 'Use natural, idiomatic everyday spoken tone.';
 
-    // 400 오류 방지를 위해 호환성이 가장 높은 기본 contents 구조에 지침 포함
     const prompt = `Translate the following ${sourceLabel} text into ${targetLabel}. ${toneGuide} Output ONLY the translated text without explanations or quotes.\n\nText: ${trimmed}`;
 
-    let lastErr = '';
-    for (const model of candidates.slice(0, 3)) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey
-          },
-          signal: abortController.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }]
-          })
-        });
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${FIXED_MODEL}:generateContent`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey
+        },
+        signal: abortController.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }]
+        })
+      });
 
-        const data = await response.json();
-        if (response.ok) {
-          const result = data.candidates?.[0]?.content?.parts
-            ?.map(p => p.text || '')
-            .join('')
-            .trim();
+      const data = await response.json();
+      if (response.ok) {
+        const result = data.candidates?.[0]?.content?.parts
+          ?.map(p => p.text || '')
+          .join('')
+          .trim();
 
-          localStorage.setItem(MODEL_STORAGE_KEY, model);
-          modelInfo.textContent = `적용 모델: ${model}`;
-          outputText.textContent = result || '번역 결과를 받지 못했습니다.';
-          statusText.textContent = '번역 완료';
-          return;
-        }
-
-        lastErr = `${response.status}: ${data.error?.message || '요청 실패'}`;
-        if (response.status !== 404) break;
-      } catch (err) {
-        if (err.name === 'AbortError') return;
-        lastErr = '네트워크 오류';
-        break;
+        outputText.textContent = result || '번역 결과를 받지 못했습니다.';
+        statusText.textContent = '번역 완료';
+        return;
       }
-    }
 
-    statusText.textContent = `API 오류 (${lastErr})`;
+      statusText.textContent = `API 오류 (${response.status}: ${data.error?.message || '요청 실패'})`;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      statusText.textContent = '네트워크 오류가 발생했습니다.';
+    }
   }
 
   function scheduleTranslate() {
@@ -243,7 +184,6 @@
     if (inputText.value.trim()) translateText(inputText.value);
   });
 
-  // 언어 맞바꾸기
   swapBtn.addEventListener('click', () => {
     directionEl.value = directionEl.value === 'ko-en' ? 'en-ko' : 'ko-en';
     const currentOut = outputText.textContent;
@@ -253,14 +193,12 @@
     }
   });
 
-  // 지우기
   clearBtn.addEventListener('click', () => {
     inputText.value = '';
     outputText.textContent = '번역 결과가 여기에 표시됩니다.';
     statusText.textContent = '지워졌습니다.';
   });
 
-  // 복사
   copyBtn.addEventListener('click', async () => {
     const text = outputText.textContent;
     if (!text || text.includes('표시됩니다')) return;
@@ -272,7 +210,6 @@
     }
   });
 
-  // 음성 인식 (STT)
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
 
@@ -326,7 +263,6 @@
     }
   });
 
-  // 음성 합성 (TTS)
   speakBtn.addEventListener('click', () => {
     const textToSpeak = outputText.textContent;
     if (!textToSpeak || textToSpeak.includes('표시됩니다')) return;
@@ -341,3 +277,4 @@
 
 </body>
 </html>
+
