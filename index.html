@@ -6,7 +6,7 @@
   <title>10분 자동 정제 · 회의록 스튜디오</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    body { max-width: 700px; margin: 18px auto; padding: 14px; background: #f1f5f9; color: #0f172a; }
+    body { max-width: 720px; margin: 18px auto; padding: 14px; background: #f1f5f9; color: #0f172a; }
     .card { background: #fff; padding: 18px; border-radius: 16px; box-shadow: 0 6px 18px rgba(15,23,42,0.08); }
     h2 { margin: 0 0 14px; font-size: 1.2rem; text-align: center; }
     .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
@@ -20,15 +20,17 @@
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .label { font-size: 0.84rem; font-weight: 700; color: #475569; margin: 12px 0 6px; }
     textarea { width: 100%; padding: 11px; line-height: 1.5; resize: vertical; }
-    .box { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; height: 200px; overflow-y: auto; font-size: 0.84rem; line-height: 1.55; white-space: pre-wrap; }
-    .sent-item { border-bottom: 1px solid #1e293b; padding: 8px 0; }
-    .sent-item:last-child { border-bottom: none; }
-    .sent-time { color: #94a3b8; font-size: 0.76rem; }
-    .sent-src { color: #f8fafc; margin-top: 2px; }
-    .sent-dst { color: #38bdf8; margin-top: 2px; }
+    .split-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .split-grid { grid-template-columns: 1fr 1fr; } }
+    .box { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; height: 210px; overflow-y: auto; font-size: 0.84rem; line-height: 1.55; white-space: pre-wrap; }
+    .box-trans { background: #082f49; color: #e0f2fe; }
+    .line-item { border-bottom: 1px solid rgba(148,163,184,0.2); padding: 6px 0; }
+    .line-item:last-child { border-bottom: none; }
+    .line-time { color: #94a3b8; font-size: 0.75rem; margin-right: 6px; }
     .minutes { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
     .status { font-size: 0.84rem; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; text-align: center; margin: 10px 0; }
     .meta { display: flex; justify-content: space-between; font-size: 0.78rem; color: #64748b; margin-top: 8px; }
+    .hint { font-size: 0.78rem; color: #64748b; margin-top: -4px; margin-bottom: 8px; }
   </style>
 </head>
 <body>
@@ -52,19 +54,28 @@
     <button id="openRecBtn" class="warn" type="button">⏺️ 녹음 앱 안내</button>
     <button id="wakeLockBtn" type="button">💡 화면유지: OFF</button>
   </div>
+  <div class="hint">회의 중 끊김 방지를 위해 녹음 앱은 회의 전에 단독 실행해 두는 것을 권장합니다.</div>
 
   <div class="row">
     <button id="startBtn" class="primary" type="button" style="flex:1;">▶️ 시작 (종료 전까지 STT 유지)</button>
     <button id="stopBtn" class="danger" type="button" style="flex:1;" disabled>⏹️ 종료 및 회의록 생성</button>
   </div>
 
-  <div class="status" id="statusText">대기 중 — 스크립트 정상 로드됨. 시작을 누르세요.</div>
+  <div class="status" id="statusText">대기 중 — 원문과 번역 문장이 분리되어 기록됩니다.</div>
 
-  <div class="label">실시간 한 문장 단위 번역 로그</div>
-  <div id="sentenceLog" class="box"></div>
+  <div class="split-grid">
+    <div>
+      <div class="label">원문 문장 로그</div>
+      <div id="sourceLog" class="box"></div>
+    </div>
+    <div>
+      <div class="label">번역 문장 로그 (Google 무료)</div>
+      <div id="targetLog" class="box box-trans"></div>
+    </div>
+  </div>
 
   <div class="label">현재 구간 발화 / 수동 붙여넣기 (종료 시 미정제분 포함)</div>
-  <textarea id="bufferInput" rows="3" placeholder="실시간 STT가 쌓이며, 갤럭시 녹음 텍스트 변환본을 여기에 붙여넣어도 됩니다."></textarea>
+  <textarea id="bufferInput" rows="3" placeholder="실시간 STT가 쌓이며, 녹음 텍스트 변환본을 붙여넣어도 됩니다."></textarea>
 
   <div class="label">10분 단위 자동 정제 기록</div>
   <div id="chunkLog" class="box"></div>
@@ -87,7 +98,7 @@
   const CHUNK_MS = 10 * 60 * 1000;
   const KEY_STORAGE = 'gemini_translator_api_key';
   const MODEL_STORAGE = 'gemini_studio_model_v3';
-  const STATE_STORAGE = 'studio_state_v3';
+  const STATE_STORAGE = 'studio_state_v4';
 
   const apiKeyInput = document.getElementById('apiKeyInput');
   const saveKeyBtn = document.getElementById('saveKeyBtn');
@@ -98,7 +109,8 @@
   const startBtn = document.getElementById('startBtn');
   const stopBtn = document.getElementById('stopBtn');
   const statusText = document.getElementById('statusText');
-  const sentenceLog = document.getElementById('sentenceLog');
+  const sourceLog = document.getElementById('sourceLog');
+  const targetLog = document.getElementById('targetLog');
   const bufferInput = document.getElementById('bufferInput');
   const chunkLog = document.getElementById('chunkLog');
   const minutesBox = document.getElementById('minutesBox');
@@ -129,10 +141,15 @@
   }
 
   function renderAll() {
-    sentenceLog.innerHTML = state.sentences
-      .map(s => `<div class="sent-item"><div class="sent-time">[${escapeHtml(s.time)}]</div><div class="sent-src">${escapeHtml(s.src)}</div><div class="sent-dst">→ ${escapeHtml(s.dst)}</div></div>`)
+    sourceLog.innerHTML = state.sentences
+      .map(s => `<div class="line-item"><span class="line-time">[${escapeHtml(s.time)}]</span>${escapeHtml(s.src)}</div>`)
       .join('');
-    sentenceLog.scrollTop = sentenceLog.scrollHeight;
+    sourceLog.scrollTop = sourceLog.scrollHeight;
+
+    targetLog.innerHTML = state.sentences
+      .map(s => `<div class="line-item"><span class="line-time">[${escapeHtml(s.time)}]</span>${escapeHtml(s.dst)}</div>`)
+      .join('');
+    targetLog.scrollTop = targetLog.scrollHeight;
 
     chunkLog.textContent = state.chunks
       .map(c => `[${c.range}] (${c.engine})\n${c.text}`)
@@ -164,10 +181,7 @@
   });
 
   openRecBtn.addEventListener('click', () => {
-    statusText.textContent = '보안 정책상 웹에서 녹음 앱 자동 실행은 제한됩니다. 홈/측면 버튼으로 음성 녹음을 켜세요.';
-    try {
-      window.location.href = 'intent:#Intent;package=com.sec.android.app.voicenote;end';
-    } catch {}
+    statusText.textContent = '녹음 앱 자동 실행은 중단/재시작을 유발할 수 있어 비활성화했습니다. 홈 화면에서 직접 여세요.';
   });
 
   wakeLockBtn.addEventListener('click', async () => {
@@ -278,12 +292,14 @@
 
   async function googleFallbackRecord(text) {
     const sentences = text.split(/(?<=[.!?。？！])\s+|\n+/).map(s => s.trim()).filter(Boolean);
-    const lines = [];
+    const srcLines = [];
+    const dstLines = [];
     for (const s of sentences) {
       const dst = await translateSentenceGoogleFree(s).catch(() => '(번역 오류)');
-      lines.push(`- ${s}\n  → ${dst}`);
+      srcLines.push(`- ${s}`);
+      dstLines.push(`- ${dst}`);
     }
-    return lines.join('\n') || text;
+    return `[원문]\n${srcLines.join('\n')}\n\n[번역]\n${dstLines.join('\n')}`;
   }
 
   async function refineChunk(rawText, rangeLabel) {
@@ -510,10 +526,14 @@
   });
 
   exportBtn.addEventListener('click', () => {
-    const sentText = state.sentences.map(s => `[${s.time}] ${s.src}\n  → ${s.dst}`).join('\n');
+    const srcText = state.sentences.map(s => `[${s.time}] ${s.src}`).join('\n');
+    const dstText = state.sentences.map(s => `[${s.time}] ${s.dst}`).join('\n');
     const body = [
-      '=== 한 문장 단위 번역 로그 ===',
-      sentText,
+      '=== 원문 문장 로그 ===',
+      srcText,
+      '',
+      '=== 번역 문장 로그 ===',
+      dstText,
       '',
       '=== 10분 단위 정제 기록 ===',
       chunkLog.textContent,
