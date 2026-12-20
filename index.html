@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>10분 자동 정제 · 회의록 스튜디오 (3.5-flash-lite + STT 유지)</title>
+  <title>10분 자동 정제 · 회의록 스튜디오</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { max-width: 700px; margin: 18px auto; padding: 14px; background: #f1f5f9; color: #0f172a; }
@@ -49,7 +49,7 @@
       <option value="business">비즈니스/회의체</option>
       <option value="natural">자연스러운 대화체</option>
     </select>
-    <button id="openRecBtn" class="warn" type="button">⏺️ 녹음 앱 열기</button>
+    <button id="openRecBtn" class="warn" type="button">⏺️ 녹음 앱 안내</button>
     <button id="wakeLockBtn" type="button">💡 화면유지: OFF</button>
   </div>
 
@@ -58,7 +58,7 @@
     <button id="stopBtn" class="danger" type="button" style="flex:1;" disabled>⏹️ 종료 및 회의록 생성</button>
   </div>
 
-  <div class="status" id="statusText">대기 중 — 종료 버튼을 누를 때까지 문장/무음 후에도 STT가 자동 유지됩니다.</div>
+  <div class="status" id="statusText">대기 중 — 스크립트 정상 로드됨. 시작을 누르세요.</div>
 
   <div class="label">실시간 한 문장 단위 번역 로그</div>
   <div id="sentenceLog" class="box"></div>
@@ -84,7 +84,7 @@
 </div>
 
 <script>
-  const CHUNK_MS = 10 * 60 * 1000; // 10분 단위
+  const CHUNK_MS = 10 * 60 * 1000;
   const KEY_STORAGE = 'gemini_translator_api_key';
   const MODEL_STORAGE = 'gemini_studio_model_v3';
   const STATE_STORAGE = 'studio_state_v3';
@@ -160,12 +160,14 @@
     if (k) localStorage.setItem(KEY_STORAGE, k);
     else localStorage.removeItem(KEY_STORAGE);
     localStorage.removeItem(MODEL_STORAGE);
-    statusText.textContent = k ? 'Gemini API 키가 저장되었습니다. (모델 캐시 초기화됨)' : 'API 키가 삭제되었습니다.';
+    statusText.textContent = k ? 'Gemini API 키가 저장되었습니다.' : 'API 키가 삭제되었습니다.';
   });
 
   openRecBtn.addEventListener('click', () => {
-    window.location.href = 'intent:#Intent;package=com.sec.android.app.voicenote;end';
-    statusText.textContent = '갤럭시 기본 녹음 앱 실행을 시도했습니다. (미지원 시 직접 실행)';
+    statusText.textContent = '보안 정책상 웹에서 녹음 앱 자동 실행은 제한됩니다. 홈/측면 버튼으로 음성 녹음을 켜세요.';
+    try {
+      window.location.href = 'intent:#Intent;package=com.sec.android.app.voicenote;end';
+    } catch {}
   });
 
   wakeLockBtn.addEventListener('click', async () => {
@@ -210,7 +212,6 @@
   async function pickModel(apiKey, forceRefresh = false) {
     const cached = localStorage.getItem(MODEL_STORAGE);
     if (!forceRefresh && cached && isTextGenModel(cached)) return cached;
-
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
         headers: { 'x-goog-api-key': apiKey }
@@ -220,9 +221,7 @@
         .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map(m => m.name.replace(/^models\//, ''))
         .filter(isTextGenModel);
-
-      const candidates = getModelCandidates(names);
-      const chosen = candidates[0];
+      const chosen = getModelCandidates(names)[0];
       localStorage.setItem(MODEL_STORAGE, chosen);
       return chosen;
     } catch {
@@ -231,36 +230,29 @@
   }
 
   async function callGeminiWithFallback(apiKey, prompt) {
-    let model = await pickModel(apiKey);
+    const model = await pickModel(apiKey);
     const fallbackQueue = getModelCandidates([model, 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']);
     let lastError = null;
 
-    for (let i = 0; i < fallbackQueue.length; i++) {
-      const candidate = fallbackQueue[i];
+    for (const candidate of fallbackQueue) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
       });
       const data = await res.json();
-
       if (res.ok) {
         localStorage.setItem(MODEL_STORAGE, candidate);
         const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
         return { ok: true, model: candidate, text };
       }
-
       lastError = { status: res.status, message: data.error?.message || '실패', model: candidate };
       if (res.status === 404 || res.status === 400) {
         localStorage.removeItem(MODEL_STORAGE);
         continue;
       }
-      if (res.status === 429) {
-        return { ok: false, status: 429, error: lastError };
-      }
       return { ok: false, status: res.status, error: lastError };
     }
-
     return { ok: false, status: lastError?.status || 404, error: lastError };
   }
 
@@ -285,10 +277,7 @@
   }
 
   async function googleFallbackRecord(text) {
-    const sentences = text
-      .split(/(?<=[.!?。？！])\s+|\n+/)
-      .map(s => s.trim())
-      .filter(Boolean);
+    const sentences = text.split(/(?<=[.!?。？！])\s+|\n+/).map(s => s.trim()).filter(Boolean);
     const lines = [];
     for (const s of sentences) {
       const dst = await translateSentenceGoogleFree(s).catch(() => '(번역 오류)');
@@ -305,7 +294,6 @@
     const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE);
     const [src, dst] = directionEl.value.split('-');
     const toneDesc = toneEl.value === 'business' ? '비즈니스/회의체' : '자연스러운 대화체';
-
     statusText.textContent = `${rangeLabel} 구간 자동 정제 중...`;
 
     try {
@@ -400,16 +388,14 @@
     }
   }
 
-  function scheduleSTT Restart(delayMs = 250) {
+  function scheduleSTTRestart(delayMs = 250) {
     if (!isRunning || !recognition) return;
     clearTimeout(restartTimer);
     restartTimer = setTimeout(() => {
       if (!isRunning || isRecognizing) return;
       const [src] = directionEl.value.split('-');
       recognition.lang = src === 'ko' ? 'ko-KR' : 'en-US';
-      try {
-        recognition.start();
-      } catch {}
+      try { recognition.start(); } catch {}
     }, delayMs);
   }
 
@@ -453,10 +439,10 @@
 
     recognition.onend = () => {
       isRecognizing = false;
-      if (isRunning) {
-        scheduleSTTRestart(200);
-      }
+      if (isRunning) scheduleSTTRestart(200);
     };
+  } else {
+    statusText.textContent = '이 브라우저는 음성인식(STT)을 지원하지 않습니다. Chrome에서 여세요.';
   }
 
   function startSTT() {
@@ -464,11 +450,7 @@
     clearTimeout(restartTimer);
     const [src] = directionEl.value.split('-');
     recognition.lang = src === 'ko' ? 'ko-KR' : 'en-US';
-    try {
-      recognition.start();
-    } catch {
-      scheduleSTTRestart(300);
-    }
+    try { recognition.start(); } catch { scheduleSTTRestart(300); }
   }
 
   function stopSTT() {
