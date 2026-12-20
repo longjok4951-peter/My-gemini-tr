@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>10분 자동 정제 · 회의록 스튜디오 (Google 무료 폴백)</title>
+  <title>10분 자동 정제 · 회의록 스튜디오 (2.5 + 문장별 번역)</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { max-width: 700px; margin: 18px auto; padding: 14px; background: #f1f5f9; color: #0f172a; }
@@ -20,7 +20,12 @@
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .label { font-size: 0.84rem; font-weight: 700; color: #475569; margin: 12px 0 6px; }
     textarea { width: 100%; padding: 11px; line-height: 1.5; resize: vertical; }
-    .box { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; height: 220px; overflow-y: auto; font-size: 0.84rem; line-height: 1.55; white-space: pre-wrap; }
+    .box { background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 12px; height: 200px; overflow-y: auto; font-size: 0.84rem; line-height: 1.55; white-space: pre-wrap; }
+    .sent-item { border-bottom: 1px solid #1e293b; padding: 8px 0; }
+    .sent-item:last-child { border-bottom: none; }
+    .sent-time { color: #94a3b8; font-size: 0.76rem; }
+    .sent-src { color: #f8fafc; margin-top: 2px; }
+    .sent-dst { color: #38bdf8; margin-top: 2px; }
     .minutes { background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; }
     .status { font-size: 0.84rem; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 12px; text-align: center; margin: 10px 0; }
     .meta { display: flex; justify-content: space-between; font-size: 0.78rem; color: #64748b; margin-top: 8px; }
@@ -31,7 +36,7 @@
   <h2>🎙️ 10분 자동 정제 · 회의록 스튜디오</h2>
 
   <div class="row">
-    <input type="password" id="apiKeyInput" placeholder="Gemini API 키 입력 (선택 — 종료 후 정제용)" />
+    <input type="password" id="apiKeyInput" placeholder="Gemini API 키 입력 (브라우저 로컬 저장)" />
     <button id="saveKeyBtn" class="primary" type="button">저장</button>
   </div>
 
@@ -49,11 +54,14 @@
   </div>
 
   <div class="row">
-    <button id="startBtn" class="primary" type="button" style="flex:1;">▶️ 시작 (10분 자동 정제)</button>
+    <button id="startBtn" class="primary" type="button" style="flex:1;">▶️ 시작 (문장별 번역 + 10분 정제)</button>
     <button id="stopBtn" class="danger" type="button" style="flex:1;" disabled>⏹️ 종료 및 회의록 생성</button>
   </div>
 
-  <div class="status" id="statusText">대기 중 — 시작을 누르면 종료 전까지 10분마다 자동 정제합니다.</div>
+  <div class="status" id="statusText">대기 중 — 확정된 문장마다 즉시 Google 번역하고, 10분마다 자동 정제합니다.</div>
+
+  <div class="label">실시간 한 문장 단위 번역 로그</div>
+  <div id="sentenceLog" class="box"></div>
 
   <div class="label">현재 구간 발화 / 수동 붙여넣기 (종료 시 미정제분 포함)</div>
   <textarea id="bufferInput" rows="3" placeholder="실시간 STT가 쌓이며, 갤럭시 녹음 텍스트 변환본을 여기에 붙여넣어도 됩니다."></textarea>
@@ -71,15 +79,15 @@
 
   <div class="meta">
     <span id="timerInfo">경과: 00:00 / 다음 정제: 10:00</span>
-    <span id="chunkCount">구간: 0건</span>
+    <span id="chunkCount">문장: 0건 · 구간: 0건</span>
   </div>
 </div>
 
 <script>
   const CHUNK_MS = 10 * 60 * 1000; // 10분 단위
   const KEY_STORAGE = 'gemini_translator_api_key';
-  const MODEL_STORAGE = 'gemini_studio_model_v1';
-  const STATE_STORAGE = 'studio_state_v1';
+  const MODEL_STORAGE = 'gemini_studio_model_v2';
+  const STATE_STORAGE = 'studio_state_v2';
 
   const apiKeyInput = document.getElementById('apiKeyInput');
   const saveKeyBtn = document.getElementById('saveKeyBtn');
@@ -90,6 +98,7 @@
   const startBtn = document.getElementById('startBtn');
   const stopBtn = document.getElementById('stopBtn');
   const statusText = document.getElementById('statusText');
+  const sentenceLog = document.getElementById('sentenceLog');
   const bufferInput = document.getElementById('bufferInput');
   const chunkLog = document.getElementById('chunkLog');
   const minutesBox = document.getElementById('minutesBox');
@@ -98,7 +107,7 @@
   const timerInfo = document.getElementById('timerInfo');
   const chunkCount = document.getElementById('chunkCount');
 
-  let state = JSON.parse(localStorage.getItem(STATE_STORAGE) || '{"chunks":[],"minutes":""}');
+  let state = JSON.parse(localStorage.getItem(STATE_STORAGE) || '{"sentences":[],"chunks":[],"minutes":""}');
   let isRunning = false;
   let sessionStartMs = 0;
   let lastChunkMs = 0;
@@ -114,13 +123,23 @@
     localStorage.setItem(STATE_STORAGE, JSON.stringify(state));
   }
 
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  }
+
   function renderAll() {
+    sentenceLog.innerHTML = state.sentences
+      .map(s => `<div class="sent-item"><div class="sent-time">[${escapeHtml(s.time)}]</div><div class="sent-src">${escapeHtml(s.src)}</div><div class="sent-dst">→ ${escapeHtml(s.dst)}</div></div>`)
+      .join('');
+    sentenceLog.scrollTop = sentenceLog.scrollHeight;
+
     chunkLog.textContent = state.chunks
       .map(c => `[${c.range}] (${c.engine})\n${c.text}`)
       .join('\n\n------------------------------\n\n');
     chunkLog.scrollTop = chunkLog.scrollHeight;
+
     minutesBox.value = state.minutes || '';
-    chunkCount.textContent = `구간: ${state.chunks.length}건`;
+    chunkCount.textContent = `문장: ${state.sentences.length}건 · 구간: ${state.chunks.length}건`;
   }
   renderAll();
 
@@ -139,7 +158,8 @@
     const k = apiKeyInput.value.trim();
     if (k) localStorage.setItem(KEY_STORAGE, k);
     else localStorage.removeItem(KEY_STORAGE);
-    statusText.textContent = k ? 'Gemini API 키가 저장되었습니다.' : 'API 키가 삭제되었습니다.';
+    localStorage.removeItem(MODEL_STORAGE);
+    statusText.textContent = k ? 'Gemini API 키가 저장되었습니다. (모델 캐시 초기화됨)' : 'API 키가 삭제되었습니다.';
   });
 
   openRecBtn.addEventListener('click', () => {
@@ -166,44 +186,74 @@
     }
   });
 
-  async function pickModel(apiKey) {
-    const cached = localStorage.getItem(MODEL_STORAGE);
-    if (cached) return cached;
-    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-      headers: { 'x-goog-api-key': apiKey }
-    });
-    const data = await res.json();
-    const names = (data.models || [])
-      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map(m => m.name.replace(/^models\//, ''));
-    const chosen = names.find(n => n.includes('flash')) || names[0] || 'gemini-2.5-flash';
-    localStorage.setItem(MODEL_STORAGE, chosen);
-    return chosen;
+  function isTextGenModel(name) {
+    return !/(tts|audio|image|embedding|live|veo|imagen|aqa|bis|computer-use)/i.test(name);
   }
 
-  // 1번 방식: Google 번역 비공식 엔드포인트 (긴 문장은 1,200자 단위로 분할 요청)
-  async function translateWithGoogleFree(text, src, dst) {
-    const parts = [];
-    const step = 1200;
-    for (let i = 0; i < text.length; i += step) {
-      const slice = text.slice(i, i + step);
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${dst}&dt=t&q=${encodeURIComponent(slice)}`;
-      const res = await fetch(url);
+  async function pickModel(apiKey) {
+    const cached = localStorage.getItem(MODEL_STORAGE);
+    if (cached && isTextGenModel(cached)) return cached;
+
+    try {
+      const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+        headers: { 'x-goog-api-key': apiKey }
+      });
       const data = await res.json();
-      const seg = Array.isArray(data?.[0]) ? data[0].map(item => item[0] || '').join('') : '';
-      parts.push(seg);
+      const names = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map(m => m.name.replace(/^models\//, ''))
+        .filter(isTextGenModel);
+
+      const preferred = [
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-pro'
+      ];
+      const chosen =
+        preferred.find(p => names.includes(p)) ||
+        names.find(n => n.startsWith('gemini-2.5-') && n.includes('flash')) ||
+        names.find(n => n.startsWith('gemini-2.5-')) ||
+        names[0] ||
+        'gemini-2.5-flash';
+
+      localStorage.setItem(MODEL_STORAGE, chosen);
+      return chosen;
+    } catch {
+      return 'gemini-2.5-flash';
     }
-    return parts.join('').trim();
+  }
+
+  async function translateSentenceGoogleFree(sentence) {
+    const [src, dst] = directionEl.value.split('-');
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${dst}&dt=t&q=${encodeURIComponent(sentence)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    const translated = Array.isArray(data?.[0]) ? data[0].map(item => item[0] || '').join('') : '';
+    return translated.trim() || '(번역 응답 없음)';
+  }
+
+  async function handleFinalSentence(sentence) {
+    const clean = sentence.trim();
+    if (!clean) return;
+    bufferInput.value = (bufferInput.value + ' ' + clean).trim();
+    const time = nowClock();
+    const translated = await translateSentenceGoogleFree(clean).catch(() => '(번역 오류)');
+    state.sentences.push({ time, src: clean, dst: translated });
+    saveState();
+    renderAll();
   }
 
   async function googleFallbackRecord(text) {
-    const [src, dst] = directionEl.value.split('-');
-    try {
-      const translated = await translateWithGoogleFree(text, src, dst);
-      return `[원문]\n${text}\n\n[Google 무료 번역]\n${translated || '(응답 없음)'}`;
-    } catch {
-      return `[원문]\n${text}\n\n[Google 무료 번역 실패]`;
+    const sentences = text
+      .split(/(?<=[.!?。？！])\s+|\n+/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    const lines = [];
+    for (const s of sentences) {
+      const dst = await translateSentenceGoogleFree(s).catch(() => '(번역 오류)');
+      lines.push(`- ${s}\n  → ${dst}`);
     }
+    return lines.join('\n') || text;
   }
 
   async function refineChunk(rawText, rangeLabel) {
@@ -220,10 +270,9 @@
     try {
       if (!apiKey) {
         const fb = await googleFallbackRecord(cleaned);
-        state.chunks.push({ range: rangeLabel, engine: 'Google 무료 폴백(키 없음)', text: fb });
+        state.chunks.push({ range: rangeLabel, engine: 'Google 문장 번역(키 없음)', text: fb });
         saveState();
         renderAll();
-        statusText.textContent = `${rangeLabel} Google 무료 번역으로 기록됨`;
         return;
       }
 
@@ -246,7 +295,7 @@
       if (res.status === 429 || !res.ok) {
         const fb = await googleFallbackRecord(cleaned);
         const reason = res.status === 429 ? 'Gemini 429 자동 전환' : `오류 ${res.status} 전환`;
-        state.chunks.push({ range: rangeLabel, engine: `Google 무료 (${reason})`, text: fb });
+        state.chunks.push({ range: rangeLabel, engine: `Google 문장 번역 (${reason})`, text: fb });
         saveState();
         renderAll();
         statusText.textContent = `${rangeLabel} ${reason} 완료`;
@@ -260,22 +309,24 @@
       statusText.textContent = `${rangeLabel} 정제 기록 완료`;
     } catch {
       const fb = await googleFallbackRecord(cleaned);
-      state.chunks.push({ range: rangeLabel, engine: 'Google 무료 (네트워크 전환)', text: fb });
+      state.chunks.push({ range: rangeLabel, engine: 'Google 문장 번역 (네트워크 전환)', text: fb });
       saveState();
       renderAll();
-      statusText.textContent = `${rangeLabel} 네트워크 전환 후 기록됨`;
     } finally {
       isProcessingChunk = false;
     }
   }
 
   async function buildFinalMinutes() {
-    if (state.chunks.length === 0) {
-      statusText.textContent = '정제된 구간이 없어 회의록을 만들 수 없습니다.';
+    const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE);
+    const sourceFromChunks = state.chunks.map((c, i) => `--- 구간 ${i + 1} [${c.range}] ---\n${c.text}`).join('\n\n');
+    const sourceFromSentences = state.sentences.map(s => `[${s.time}] ${s.src} -> ${s.dst}`).join('\n');
+    const joined = sourceFromChunks || sourceFromSentences;
+
+    if (!joined) {
+      statusText.textContent = '정제된 기록이 없어 회의록을 만들 수 없습니다.';
       return;
     }
-    const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE);
-    const joined = state.chunks.map((c, i) => `--- 구간 ${i + 1} [${c.range}] ---\n${c.text}`).join('\n\n');
 
     if (!apiKey) {
       state.minutes = `[API 키 없음 — 통합 스크립트]\n\n${joined}`;
@@ -288,7 +339,7 @@
     try {
       const model = await pickModel(apiKey);
       const prompt = [
-        '다음은 10분 단위로 정제된 회의/통역 기록입니다.',
+        '다음은 회의/통역 기록입니다.',
         '최종 결과물을 아래 구성으로 작성하세요:',
         '1. 전체 스크립트 정리 (중복 제거 및 흐름 통합)',
         '2. 회의 개요 및 핵심 요약 (5줄 이내)',
@@ -305,13 +356,14 @@
       });
       const data = await res.json();
       if (!res.ok) {
-        state.minutes = `회의록 생성 오류 (${res.status}): ${data.error?.message || ''}\n\n${joined}`;
+        state.minutes = `회의록 생성 오류 (${res.status} / ${model}): ${data.error?.message || ''}\n\n${joined}`;
       } else {
-        state.minutes = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || joined;
+        const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || joined;
+        state.minutes = `[모델: ${model}]\n\n${text}`;
       }
       saveState();
       renderAll();
-      statusText.textContent = '종료 완료 — 스크립트 정리 및 회의록 생성됨';
+      statusText.textContent = `종료 완료 — 회의록 생성됨 (${model})`;
     } catch {
       state.minutes = `네트워크 오류로 회의록 생성 실패\n\n${joined}`;
       saveState();
@@ -326,13 +378,12 @@
     recognition.continuous = true;
     recognition.interimResults = true;
 
-    recognition.onresult = (event) => {
-      let finals = '';
+    recognition.onresult = async (event) => {
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) finals += event.results[i][0].transcript + ' ';
-      }
-      if (finals.trim()) {
-        bufferInput.value = (bufferInput.value + ' ' + finals.trim()).trim();
+        if (event.results[i].isFinal) {
+          const sent = event.results[i][0].transcript.trim();
+          if (sent) await handleFinalSentence(sent);
+        }
       }
     };
 
@@ -364,7 +415,7 @@
     lastChunkMs = sessionStartMs;
     startBtn.disabled = true;
     stopBtn.disabled = false;
-    statusText.textContent = `세션 시작 (${nowClock()}) — 10분마다 자동 정제합니다.`;
+    statusText.textContent = `세션 시작 (${nowClock()}) — 문장별 번역 및 10분 자동 정제 중`;
     startSTT();
 
     tickTimer = setInterval(async () => {
@@ -400,7 +451,11 @@
   });
 
   exportBtn.addEventListener('click', () => {
+    const sentText = state.sentences.map(s => `[${s.time}] ${s.src}\n  → ${s.dst}`).join('\n');
     const body = [
+      '=== 한 문장 단위 번역 로그 ===',
+      sentText,
+      '',
       '=== 10분 단위 정제 기록 ===',
       chunkLog.textContent,
       '',
@@ -417,7 +472,7 @@
   });
 
   clearBtn.addEventListener('click', () => {
-    state = { chunks: [], minutes: '' };
+    state = { sentences: [], chunks: [], minutes: '' };
     bufferInput.value = '';
     saveState();
     renderAll();
