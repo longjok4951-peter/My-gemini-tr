@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>10분 자동 정제 · 회의록 스튜디오 (2.5 + 문장별 번역)</title>
+  <title>10분 자동 정제 · 회의록 스튜디오 (3.5-flash-lite + STT 유지)</title>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { max-width: 700px; margin: 18px auto; padding: 14px; background: #f1f5f9; color: #0f172a; }
@@ -54,11 +54,11 @@
   </div>
 
   <div class="row">
-    <button id="startBtn" class="primary" type="button" style="flex:1;">▶️ 시작 (문장별 번역 + 10분 정제)</button>
+    <button id="startBtn" class="primary" type="button" style="flex:1;">▶️ 시작 (종료 전까지 STT 유지)</button>
     <button id="stopBtn" class="danger" type="button" style="flex:1;" disabled>⏹️ 종료 및 회의록 생성</button>
   </div>
 
-  <div class="status" id="statusText">대기 중 — 확정된 문장마다 즉시 Google 번역하고, 10분마다 자동 정제합니다.</div>
+  <div class="status" id="statusText">대기 중 — 종료 버튼을 누를 때까지 문장/무음 후에도 STT가 자동 유지됩니다.</div>
 
   <div class="label">실시간 한 문장 단위 번역 로그</div>
   <div id="sentenceLog" class="box"></div>
@@ -86,8 +86,8 @@
 <script>
   const CHUNK_MS = 10 * 60 * 1000; // 10분 단위
   const KEY_STORAGE = 'gemini_translator_api_key';
-  const MODEL_STORAGE = 'gemini_studio_model_v2';
-  const STATE_STORAGE = 'studio_state_v2';
+  const MODEL_STORAGE = 'gemini_studio_model_v3';
+  const STATE_STORAGE = 'studio_state_v3';
 
   const apiKeyInput = document.getElementById('apiKeyInput');
   const saveKeyBtn = document.getElementById('saveKeyBtn');
@@ -112,6 +112,7 @@
   let sessionStartMs = 0;
   let lastChunkMs = 0;
   let tickTimer = null;
+  let restartTimer = null;
   let recognition = null;
   let isRecognizing = false;
   let wakeLock = null;
@@ -190,9 +191,25 @@
     return !/(tts|audio|image|embedding|live|veo|imagen|aqa|bis|computer-use)/i.test(name);
   }
 
-  async function pickModel(apiKey) {
+  function getModelCandidates(discovered = []) {
+    const preferred = [
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash',
+      'gemini-2.5-pro'
+    ];
+    const validDiscovered = discovered.filter(isTextGenModel);
+    const merged = [
+      ...preferred.filter(p => validDiscovered.length === 0 || validDiscovered.includes(p)),
+      ...validDiscovered.filter(n => !preferred.includes(n))
+    ];
+    return merged.length ? merged : ['gemini-3.5-flash-lite'];
+  }
+
+  async function pickModel(apiKey, forceRefresh = false) {
     const cached = localStorage.getItem(MODEL_STORAGE);
-    if (cached && isTextGenModel(cached)) return cached;
+    if (!forceRefresh && cached && isTextGenModel(cached)) return cached;
 
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
@@ -204,23 +221,47 @@
         .map(m => m.name.replace(/^models\//, ''))
         .filter(isTextGenModel);
 
-      const preferred = [
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
-        'gemini-2.5-pro'
-      ];
-      const chosen =
-        preferred.find(p => names.includes(p)) ||
-        names.find(n => n.startsWith('gemini-2.5-') && n.includes('flash')) ||
-        names.find(n => n.startsWith('gemini-2.5-')) ||
-        names[0] ||
-        'gemini-2.5-flash';
-
+      const candidates = getModelCandidates(names);
+      const chosen = candidates[0];
       localStorage.setItem(MODEL_STORAGE, chosen);
       return chosen;
     } catch {
-      return 'gemini-2.5-flash';
+      return 'gemini-3.5-flash-lite';
     }
+  }
+
+  async function callGeminiWithFallback(apiKey, prompt) {
+    let model = await pickModel(apiKey);
+    const fallbackQueue = getModelCandidates([model, 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']);
+    let lastError = null;
+
+    for (let i = 0; i < fallbackQueue.length; i++) {
+      const candidate = fallbackQueue[i];
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        localStorage.setItem(MODEL_STORAGE, candidate);
+        const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
+        return { ok: true, model: candidate, text };
+      }
+
+      lastError = { status: res.status, message: data.error?.message || '실패', model: candidate };
+      if (res.status === 404 || res.status === 400) {
+        localStorage.removeItem(MODEL_STORAGE);
+        continue;
+      }
+      if (res.status === 429) {
+        return { ok: false, status: 429, error: lastError };
+      }
+      return { ok: false, status: res.status, error: lastError };
+    }
+
+    return { ok: false, status: lastError?.status || 404, error: lastError };
   }
 
   async function translateSentenceGoogleFree(sentence) {
@@ -276,7 +317,6 @@
         return;
       }
 
-      const model = await pickModel(apiKey);
       const prompt = [
         `역할: 통역 기록 정제기. 방향: ${src} -> ${dst}, 톤: ${toneDesc}.`,
         '아래 10분 구간 발화의 STT 오탈자·문장부호를 교정하고, 핵심 요약(2줄)과 번역 스크립트를 작성하세요.',
@@ -285,16 +325,10 @@
         cleaned
       ].join('\n');
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-      });
-      const data = await res.json();
-
-      if (res.status === 429 || !res.ok) {
+      const result = await callGeminiWithFallback(apiKey, prompt);
+      if (!result.ok) {
         const fb = await googleFallbackRecord(cleaned);
-        const reason = res.status === 429 ? 'Gemini 429 자동 전환' : `오류 ${res.status} 전환`;
+        const reason = result.status === 429 ? 'Gemini 429 자동 전환' : `오류 ${result.status} 전환`;
         state.chunks.push({ range: rangeLabel, engine: `Google 문장 번역 (${reason})`, text: fb });
         saveState();
         renderAll();
@@ -302,8 +336,7 @@
         return;
       }
 
-      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || cleaned;
-      state.chunks.push({ range: rangeLabel, engine: `Gemini (${model})`, text: out });
+      state.chunks.push({ range: rangeLabel, engine: `Gemini (${result.model})`, text: result.text || cleaned });
       saveState();
       renderAll();
       statusText.textContent = `${rangeLabel} 정제 기록 완료`;
@@ -337,7 +370,6 @@
 
     statusText.textContent = '전체 스크립트 정리 및 회의록 작성 중...';
     try {
-      const model = await pickModel(apiKey);
       const prompt = [
         '다음은 회의/통역 기록입니다.',
         '최종 결과물을 아래 구성으로 작성하세요:',
@@ -349,21 +381,17 @@
         joined
       ].join('\n');
 
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        state.minutes = `회의록 생성 오류 (${res.status} / ${model}): ${data.error?.message || ''}\n\n${joined}`;
+      const result = await callGeminiWithFallback(apiKey, prompt);
+      if (!result.ok) {
+        const err = result.error || {};
+        state.minutes = `회의록 생성 오류 (${err.status || result.status} / ${err.model || ''}): ${err.message || ''}\n\n${joined}`;
+        statusText.textContent = `회의록 생성 오류 (${err.status || result.status})`;
       } else {
-        const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || joined;
-        state.minutes = `[모델: ${model}]\n\n${text}`;
+        state.minutes = `[모델: ${result.model}]\n\n${result.text || joined}`;
+        statusText.textContent = `종료 완료 — 회의록 생성됨 (${result.model})`;
       }
       saveState();
       renderAll();
-      statusText.textContent = `종료 완료 — 회의록 생성됨 (${model})`;
     } catch {
       state.minutes = `네트워크 오류로 회의록 생성 실패\n\n${joined}`;
       saveState();
@@ -372,11 +400,31 @@
     }
   }
 
+  function scheduleSTT Restart(delayMs = 250) {
+    if (!isRunning || !recognition) return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      if (!isRunning || isRecognizing) return;
+      const [src] = directionEl.value.split('-');
+      recognition.lang = src === 'ko' ? 'ko-KR' : 'en-US';
+      try {
+        recognition.start();
+      } catch {}
+    }, delayMs);
+  }
+
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SR) {
     recognition = new SR();
     recognition.continuous = true;
     recognition.interimResults = true;
+
+    recognition.onstart = () => {
+      isRecognizing = true;
+      if (isRunning) {
+        statusText.textContent = `STT 수신 중 (${nowClock()}) — 종료 버튼을 누를 때까지 유지됩니다.`;
+      }
+    };
 
     recognition.onresult = async (event) => {
       for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -387,27 +435,56 @@
       }
     };
 
+    recognition.onerror = (event) => {
+      isRecognizing = false;
+      const code = event?.error || 'unknown';
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        isRunning = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        statusText.textContent = '마이크 권한이 차단되어 STT가 중지되었습니다.';
+        return;
+      }
+      if (isRunning) {
+        statusText.textContent = `무음/일시중단(${code}) — STT 자동 재시작 중...`;
+        scheduleSTTRestart(400);
+      }
+    };
+
     recognition.onend = () => {
       isRecognizing = false;
       if (isRunning) {
-        try { recognition.start(); isRecognizing = true; } catch {}
+        scheduleSTTRestart(200);
       }
     };
   }
 
   function startSTT() {
-    if (!recognition || isRecognizing) return;
+    if (!recognition) return;
+    clearTimeout(restartTimer);
     const [src] = directionEl.value.split('-');
     recognition.lang = src === 'ko' ? 'ko-KR' : 'en-US';
-    try { recognition.start(); isRecognizing = true; } catch {}
+    try {
+      recognition.start();
+    } catch {
+      scheduleSTTRestart(300);
+    }
   }
 
   function stopSTT() {
+    clearTimeout(restartTimer);
+    restartTimer = null;
     isRecognizing = false;
     if (recognition) {
       try { recognition.stop(); } catch {}
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && isRunning && !isRecognizing) {
+      scheduleSTTRestart(250);
+    }
+  });
 
   startBtn.addEventListener('click', () => {
     isRunning = true;
@@ -415,7 +492,7 @@
     lastChunkMs = sessionStartMs;
     startBtn.disabled = true;
     stopBtn.disabled = false;
-    statusText.textContent = `세션 시작 (${nowClock()}) — 문장별 번역 및 10분 자동 정제 중`;
+    statusText.textContent = `세션 시작 (${nowClock()}) — 종료 전까지 STT 유지 및 10분 정제`;
     startSTT();
 
     tickTimer = setInterval(async () => {
