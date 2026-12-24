@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>실시간 통역 회의록 스튜디오 V2.0</title>
+<title>실시간 통역 회의록 스튜디오 V2.1</title>
 
 <style>
 * {
@@ -264,7 +264,6 @@ textarea {
 
 #bufferInput {
   min-height: 100px;
-  background: #fff;
 }
 
 /* 구간 기록 */
@@ -357,6 +356,7 @@ textarea {
 }
 
 @media(max-width:420px) {
+
   body {
     padding: 7px;
     margin: 5px auto;
@@ -384,6 +384,7 @@ textarea {
     height: 280px;
     max-height: 280px;
   }
+
 }
 </style>
 </head>
@@ -392,7 +393,7 @@ textarea {
 
 <div class="card">
 
-<h2>🎙️ 실시간 통역 · 회의록 스튜디오 V2.0</h2>
+<h2>🎙️ 실시간 통역 · 회의록 스튜디오 V2.1</h2>
 
 <div class="security-banner">
 <strong>보안 안내:</strong>
@@ -407,24 +408,32 @@ API 키는 개인별로 발급하여 사용하세요.
 <div class="label">Gemini API 설정</div>
 
 <div class="row">
+
 <input type="password" id="apiKeyInput"
 placeholder="개인 Gemini API 키 입력">
 
 <button id="saveKeyBtn" class="primary">저장</button>
+
 <button id="clearKeyBtn" class="subtle">키 삭제</button>
+
 </div>
 
 <div class="label">AI 모델 운용</div>
 
 <div class="row">
+
 <select id="minutesModelMode">
+
 <option value="auto">
 자동: 회의록 3.8 Flash → 제한 시 3.5 Lite
 </option>
+
 <option value="lite">
 절약: 회의록도 3.5 Flash-Lite 사용
 </option>
+
 </select>
+
 </div>
 
 <div class="hint">
@@ -440,13 +449,23 @@ placeholder="개인 Gemini API 키 입력">
 <div class="row">
 
 <select id="direction">
-<option value="ko-en">한국어 원문 → 영어 번역</option>
-<option value="en-ko">영어 원문 → 한국어 번역</option>
+
+<option value="ko-en">
+한국어 원문 → 영어 번역
+</option>
+
+<option value="en-ko">
+영어 원문 → 한국어 번역
+</option>
+
 </select>
 
 <select id="translationMode">
+
 <option value="on">🌐 번역 ON</option>
+
 <option value="off">번역 OFF</option>
+
 </select>
 
 </div>
@@ -454,13 +473,19 @@ placeholder="개인 Gemini API 키 입력">
 <div class="row">
 
 <select id="chunkRefineMode">
+
 <option value="off">⚡ AI 정제 OFF (권장)</option>
+
 <option value="on">✨ AI 정제 ON</option>
+
 </select>
 
 <select id="chunkInterval">
+
 <option value="10">⏱️ 정제 주기 10분</option>
+
 <option value="5">⏱️ 정제 주기 5분</option>
+
 </select>
 
 </div>
@@ -468,8 +493,11 @@ placeholder="개인 Gemini API 키 입력">
 <div class="row">
 
 <select id="tone">
+
 <option value="business">비즈니스 / 회의체</option>
+
 <option value="natural">자연스러운 대화체</option>
+
 </select>
 
 <button id="wakeLockBtn" style="flex:1;">
@@ -478,15 +506,49 @@ placeholder="개인 Gemini API 키 입력">
 
 </div>
 
+<!-- V2.1 음성 출력 -->
+
+<div class="label">🔊 번역 음성 출력</div>
+
 <div class="row">
+
+<select id="voiceOutputMode">
+
+<option value="off">
+🔇 음성 출력 OFF
+</option>
+
+<option value="on">
+🔊 번역 음성 자동 출력 ON
+</option>
+
+</select>
+
+<button id="repeatLastSpeechBtn"
+class="subtle" style="flex:1;" disabled>
+🔊 마지막 번역 듣기
+</button>
+
+</div>
+
+<div class="hint">
+번역이 완료되면 스마트폰 기본 음성 엔진으로 읽어줍니다.
+별도 API 키는 필요하지 않습니다.
+자동 음성 출력은 기본 OFF입니다.
+음성 출력 사용 시 이어폰 사용을 권장합니다.
+</div>
+
+<div class="row">
+
 <button id="backupBtn" class="subtle" style="flex:1;">
 🛡️ 긴급 백업
 </button>
+
 </div>
 
-<!-- 시작 / 종료 -->
+<!-- 회의 시작 / 종료 -->
 
-<div class="row start-row">
+<div class="row">
 
 <button id="startBtn" class="primary"
 style="flex:1;min-height:55px;">
@@ -504,12 +566,31 @@ style="flex:1;min-height:55px;" disabled>
 대기 중입니다.
 </div>
 
+<!-- 회의명 -->
+
+<div class="label">📌 회의명 설정</div>
+
+<div class="row">
+
+<input type="text"
+id="sessionNameInput"
+placeholder="예: 12월 24일 품질개선 회의">
+
+</div>
+
+<div class="hint">
+회의명을 입력하면 회의 목록과 저장 파일명에 반영됩니다.
+회의 시작 시각도 파일명에 자동으로 추가됩니다.
+</div>
+
 <!-- 회의 세션 -->
 
 <div class="label">📁 회의별 기록 관리</div>
 
 <div class="row">
+
 <select id="sessionSelect"></select>
+
 </div>
 
 <div class="hint">
@@ -602,7 +683,8 @@ placeholder="회의 종료 후 핵심 AI 회의록 작성을 선택하면 생성
 
 <div class="row">
 
-<input type="text" id="filenameInput"
+<input type="text"
+id="filenameInput"
 class="filename-input"
 placeholder="저장할 파일명">
 
@@ -634,10 +716,11 @@ placeholder="저장할 파일명">
 
 </div>
 
+
 <script>
 
 /* =================================
-   V2.0 기본 설정
+   V2.1 기본 설정
 ================================= */
 
 const KEY_STORAGE = "gemini_translator_api_key";
@@ -656,13 +739,18 @@ const $ = id => document.getElementById(id);
 const apiKeyInput = $("apiKeyInput");
 const saveKeyBtn = $("saveKeyBtn");
 const clearKeyBtn = $("clearKeyBtn");
+
 const minutesModelMode = $("minutesModelMode");
 
 const directionEl = $("direction");
 const translationMode = $("translationMode");
+
 const chunkRefineMode = $("chunkRefineMode");
 const chunkIntervalEl = $("chunkInterval");
 const toneEl = $("tone");
+
+const voiceOutputMode = $("voiceOutputMode");
+const repeatLastSpeechBtn = $("repeatLastSpeechBtn");
 
 const wakeLockBtn = $("wakeLockBtn");
 const backupBtn = $("backupBtn");
@@ -680,11 +768,14 @@ const bufferInput = $("bufferInput");
 const chunkLog = $("chunkLog");
 
 const postStopActions = $("postStopActions");
+
 const minutesBtn = $("minutesBtn");
 const scriptOnlyBtn = $("scriptOnlyBtn");
+
 const minutesStatus = $("minutesStatus");
 
 const minutesBox = $("minutesBox");
+
 const filenameInput = $("filenameInput");
 
 const exportBtn = $("exportBtn");
@@ -694,10 +785,11 @@ const timerInfo = $("timerInfo");
 const chunkCount = $("chunkCount");
 
 const sessionSelect = $("sessionSelect");
+const sessionNameInput = $("sessionNameInput");
 
 
 /* =================================
-   상태 저장 및 V1 데이터 이전
+   상태 저장 및 데이터 이전
 ================================= */
 
 function loadState() {
@@ -722,17 +814,21 @@ function loadState() {
 
     let activeSessionId = data.activeSessionId || "";
 
-    // V1 데이터 자동 이전
-
-    if (!sessions.length &&
-        (sentences.length || chunks.length || data.minutes)) {
+    if (
+      !sessions.length &&
+      (sentences.length || chunks.length || data.minutes)
+    ) {
 
       const id = "legacy-" + Date.now();
 
       sessions.push({
 
         id,
+
+        name: "이전 회의",
+
         startedAt: new Date().toISOString(),
+
         endedAt: new Date().toISOString(),
 
         direction: data.sessionDirection || "ko-en",
@@ -741,33 +837,56 @@ function loadState() {
           data.sessionTranslationEnabled !== false,
 
         minutes: data.minutes || "",
+
         finalMode: data.finalMode || ""
 
       });
 
       sentences.forEach(s => s.sessionId = id);
+
       chunks.forEach(c => c.sessionId = id);
 
       activeSessionId = id;
+
     }
 
     if (!activeSessionId && sessions.length) {
-      activeSessionId = sessions[sessions.length - 1].id;
+
+      activeSessionId =
+        sessions[sessions.length - 1].id;
+
     }
 
+    sessions.forEach(s => {
+
+      if (!s.name) s.name = "회의";
+
+    });
+
     sentences.forEach(s => {
-      if (!s.sessionId) s.sessionId = activeSessionId;
+
+      if (!s.sessionId) {
+        s.sessionId = activeSessionId;
+      }
+
     });
 
     chunks.forEach(c => {
-      if (!c.sessionId) c.sessionId = activeSessionId;
+
+      if (!c.sessionId) {
+        c.sessionId = activeSessionId;
+      }
+
     });
 
     return {
 
       sentences,
+
       chunks,
+
       sessions,
+
       activeSessionId
 
     };
@@ -777,8 +896,11 @@ function loadState() {
     return {
 
       sentences: [],
+
       chunks: [],
+
       sessions: [],
+
       activeSessionId: ""
 
     };
@@ -820,6 +942,10 @@ let sessionTranslationEnabled = true;
 
 let sttEndWaiters = [];
 
+let lastTranslatedSpeech = null;
+
+let filenameManuallyEdited = false;
+
 
 /* =================================
    세션 관리
@@ -856,11 +982,119 @@ function makeId() {
 
 }
 
-function createSession(direction, translationEnabled, initialBuffer = "") {
+
+/* =================================
+   날짜 및 파일명
+================================= */
+
+function formatFileTimestamp(value) {
+
+  const d = value ? new Date(value) : new Date();
+
+  const pad = n => String(n).padStart(2, "0");
+
+  return (
+
+    d.getFullYear() +
+
+    pad(d.getMonth() + 1) +
+
+    pad(d.getDate()) +
+
+    "_" +
+
+    pad(d.getHours()) +
+
+    pad(d.getMinutes()) +
+
+    pad(d.getSeconds())
+
+  );
+
+}
+
+function safeFilename(name) {
+
+  return String(name || "회의")
+
+    .trim()
+
+    .replace(/[\\/:*?"<>|]/g, "_")
+
+    .replace(/\s+/g, "_")
+
+    .replace(/_+/g, "_")
+
+    .replace(/^_+|_+$/g, "") || "회의";
+
+}
+
+function makeSessionFilename(session) {
+
+  if (!session) return defaultFilename();
+
+  return (
+
+    safeFilename(session.name || "회의") +
+
+    "_" +
+
+    formatFileTimestamp(session.startedAt)
+
+  );
+
+}
+
+function defaultFilename() {
+
+  return "meeting_" + formatFileTimestamp(new Date());
+
+}
+
+function syncFilenameFromSession() {
+
+  const session = getActiveSession();
+
+  filenameInput.value = session
+
+    ? makeSessionFilename(session)
+
+    : defaultFilename();
+
+  filenameManuallyEdited = false;
+
+}
+
+function getExportFilename() {
+
+  const session = getActiveSession();
+
+  const base = filenameInput.value.trim() ||
+
+    makeSessionFilename(session);
+
+  return safeFilename(
+    base.replace(/\.txt$/i, "")
+  );
+
+}
+
+
+/* =================================
+   세션 생성
+================================= */
+
+function createSession(
+  direction,
+  translationEnabled,
+  initialBuffer = ""
+) {
 
   const session = {
 
     id: makeId(),
+
+    name: sessionNameInput.value.trim() || "회의",
 
     startedAt: new Date().toISOString(),
 
@@ -884,16 +1118,33 @@ function createSession(direction, translationEnabled, initialBuffer = "") {
 
   sessionTranslationEnabled = translationEnabled;
 
+  sessionNameInput.value = session.name;
+
   bufferInput.value = initialBuffer;
 
+  localStorage.setItem(
+    "studio_session_name_draft_v21",
+    session.name
+  );
+
+  filenameManuallyEdited = false;
+
   saveBuffer();
+
   saveState();
 
   updateSessionSelector();
 
+  syncFilenameFromSession();
+
   return session;
 
 }
+
+
+/* =================================
+   세션 목록
+================================= */
 
 function updateSessionSelector() {
 
@@ -904,6 +1155,7 @@ function updateSessionSelector() {
     const option = document.createElement("option");
 
     option.value = "";
+
     option.textContent = "새 회의 시작 전";
 
     sessionSelect.appendChild(option);
@@ -928,7 +1180,7 @@ function updateSessionSelector() {
       : "진행 기록";
 
     option.textContent =
-      `${date} · ${s.direction} · ${status}`;
+      `${s.name || "회의"} · ${date} · ${status}`;
 
     sessionSelect.appendChild(option);
 
@@ -938,13 +1190,31 @@ function updateSessionSelector() {
 
 }
 
+
+/* =================================
+   세션 화면
+================================= */
+
 function updateSessionView() {
 
   const session = getActiveSession();
 
+  lastTranslatedSpeech = null;
+
+  repeatLastSpeechBtn.disabled = true;
+
+  if (
+    "speechSynthesis" in window
+  ) {
+
+    speechSynthesis.cancel();
+
+  }
+
   if (session) {
 
-    directionEl.value = session.direction || "ko-en";
+    directionEl.value =
+      session.direction || "ko-en";
 
     translationMode.value =
       session.translationEnabled === false ? "off" : "on";
@@ -954,9 +1224,16 @@ function updateSessionView() {
     sessionTranslationEnabled =
       translationMode.value === "on";
 
-    minutesBox.value = session.minutes || "";
+    sessionNameInput.value =
+      session.name || "회의";
 
-    bufferInput.value = loadBufferForSession(session);
+    minutesBox.value =
+      session.minutes || "";
+
+    bufferInput.value =
+      loadBufferForSession(session);
+
+    syncFilenameFromSession();
 
   } else {
 
@@ -965,6 +1242,9 @@ function updateSessionView() {
 
     translationMode.value =
       localStorage.getItem("studio_translation_v9") || "on";
+
+    sessionNameInput.value =
+      localStorage.getItem("studio_session_name_draft_v21") || "";
 
     minutesBox.value = "";
 
@@ -975,6 +1255,8 @@ function updateSessionView() {
 
     sessionTranslationEnabled =
       translationMode.value === "on";
+
+    syncFilenameFromSession();
 
   }
 
@@ -987,7 +1269,54 @@ function updateSessionView() {
 
   updateTimerIdle();
 
+  restoreLastSpeech();
+
 }
+
+
+/* =================================
+   마지막 번역 복구
+================================= */
+
+function restoreLastSpeech() {
+
+  const session = getActiveSession();
+
+  if (!session) return;
+
+  const sentences =
+    getSessionSentences(session.id);
+
+  const last = [...sentences].reverse().find(s =>
+
+    s.dst &&
+
+    s.dst !== "번역 중..." &&
+
+    s.dst !== "번역 실패"
+
+  );
+
+  if (last) {
+
+    lastTranslatedSpeech = {
+
+      text: last.dst,
+
+      direction: session.direction
+
+    };
+
+    repeatLastSpeechBtn.disabled = false;
+
+  }
+
+}
+
+
+/* =================================
+   세션 변경
+================================= */
 
 sessionSelect.addEventListener("change", () => {
 
@@ -997,11 +1326,80 @@ sessionSelect.addEventListener("change", () => {
 
   pendingRecords = [];
 
+  filenameManuallyEdited = false;
+
   updateSessionView();
 
   saveState();
 
 });
+
+
+/* =================================
+   회의명 변경
+================================= */
+
+sessionNameInput.addEventListener("change", () => {
+
+  if (isRunning || isFinalizing) return;
+
+  const name =
+    sessionNameInput.value.trim() || "회의";
+
+  sessionNameInput.value = name;
+
+  localStorage.setItem(
+    "studio_session_name_draft_v21",
+    name
+  );
+
+  const session = getActiveSession();
+
+  if (session) {
+
+    session.name = name;
+
+    saveState();
+
+    updateSessionSelector();
+
+  }
+
+  if (!filenameManuallyEdited) {
+
+    syncFilenameFromSession();
+
+  }
+
+});
+
+
+/* =================================
+   경과 시간
+================================= */
+
+function fmtDuration(ms) {
+
+  const sec = Math.max(
+    0,
+    Math.floor(ms / 1000)
+  );
+
+  const h = Math.floor(sec / 3600);
+
+  const m = Math.floor((sec % 3600) / 60);
+
+  const s = sec % 60;
+
+  const pad = n => String(n).padStart(2, "0");
+
+  return h > 0
+
+    ? `${pad(h)}:${pad(m)}:${pad(s)}`
+
+    : `${pad(m)}:${pad(s)}`;
+
+}
 
 function updateTimerIdle() {
 
@@ -1014,10 +1412,13 @@ function updateTimerIdle() {
 
   if (session && session.startedAt) {
 
-    const start = new Date(session.startedAt).getTime();
+    const start =
+      new Date(session.startedAt).getTime();
 
     const end = session.endedAt
+
       ? new Date(session.endedAt).getTime()
+
       : Date.now();
 
     timerInfo.textContent =
@@ -1058,7 +1459,9 @@ function saveState() {
 function bufferStorageKey(session = getActiveSession()) {
 
   return session
+
     ? BUFFER_PREFIX + session.id
+
     : BUFFER_STORAGE;
 
 }
@@ -1066,7 +1469,9 @@ function bufferStorageKey(session = getActiveSession()) {
 function loadBufferForSession(session) {
 
   if (!session) {
+
     return localStorage.getItem(BUFFER_STORAGE) || "";
+
   }
 
   const key = bufferStorageKey(session);
@@ -1076,7 +1481,9 @@ function loadBufferForSession(session) {
   if (saved !== null) return saved;
 
   if (String(session.id).startsWith("legacy-")) {
+
     return localStorage.getItem(BUFFER_STORAGE) || "";
+
   }
 
   return "";
@@ -1098,6 +1505,11 @@ function saveBuffer() {
 
 bufferInput.addEventListener("input", saveBuffer);
 
+
+/* =================================
+   초기 설정
+================================= */
+
 apiKeyInput.value =
   localStorage.getItem(KEY_STORAGE) || "";
 
@@ -1118,6 +1530,14 @@ chunkIntervalEl.value =
 
 toneEl.value =
   localStorage.getItem("studio_tone_v9") || "business";
+
+voiceOutputMode.value =
+  localStorage.getItem("studio_voice_output_v21") || "off";
+
+
+/* =================================
+   설정 저장
+================================= */
 
 function saveSettings() {
 
@@ -1153,6 +1573,11 @@ function saveSettings() {
       minutesModelMode.value
     );
 
+    localStorage.setItem(
+      "studio_voice_output_v21",
+      voiceOutputMode.value
+    );
+
   } catch {}
 
   updateTimerIdle();
@@ -1165,38 +1590,27 @@ function saveSettings() {
   chunkRefineMode,
   chunkIntervalEl,
   toneEl,
-  minutesModelMode
-].forEach(el => el.addEventListener("change", saveSettings));
+  minutesModelMode,
+  voiceOutputMode
 
-minutesBox.addEventListener("input", () => {
+].forEach(el => {
 
-  const session = getActiveSession();
-
-  if (!session) return;
-
-  session.minutes = minutesBox.value;
-
-  saveState();
+  el.addEventListener("change", saveSettings);
 
 });
 
 
 /* =================================
-   초기 파일명
+   파일명 수동 변경
 ================================= */
 
-function defaultFilename() {
-
-  const d = new Date();
-
-  return "meeting_" +
-    d.getFullYear() +
-    String(d.getMonth() + 1).padStart(2, "0") +
-    String(d.getDate()).padStart(2, "0");
-
-}
-
 filenameInput.value = defaultFilename();
+
+filenameInput.addEventListener("input", () => {
+
+  filenameManuallyEdited = true;
+
+});
 
 
 /* =================================
@@ -1223,24 +1637,6 @@ function nowClock() {
     "ko-KR",
     { hour12: false }
   );
-
-}
-
-function fmtDuration(ms) {
-
-  const sec = Math.max(0, Math.floor(ms / 1000));
-
-  const h = Math.floor(sec / 3600);
-
-  const m = Math.floor((sec % 3600) / 60);
-
-  const s = sec % 60;
-
-  const pad = n => String(n).padStart(2, "0");
-
-  return h > 0
-    ? `${pad(h)}:${pad(m)}:${pad(s)}`
-    : `${pad(m)}:${pad(s)}`;
 
 }
 
@@ -1363,9 +1759,15 @@ function renderInterim() {
   }
 
   live.innerHTML = `
+
     <span class="live-dot">●</span>
-    <span class="line-time">[${nowClock()}]</span>
+
+    <span class="line-time">
+      [${nowClock()}]
+    </span>
+
     ${escapeHtml(interimTranscript)}
+
   `;
 
   sourceLog.scrollTop = sourceLog.scrollHeight;
@@ -1377,7 +1779,9 @@ function appendSentenceToLogs(item) {
   if (item.sessionId !== state.activeSessionId) return;
 
   if (sourceLog.querySelector(".empty")) {
+
     sourceLog.innerHTML = "";
+
   }
 
   const source = document.createElement("div");
@@ -1385,8 +1789,13 @@ function appendSentenceToLogs(item) {
   source.className = "line-item";
 
   source.innerHTML = `
-    <span class="line-time">[${escapeHtml(item.time)}]</span>
+
+    <span class="line-time">
+      [${escapeHtml(item.time)}]
+    </span>
+
     <span class="line-text"></span>
+
   `;
 
   source.querySelector(".line-text").textContent = item.src;
@@ -1394,7 +1803,9 @@ function appendSentenceToLogs(item) {
   sourceLog.appendChild(source);
 
   if (targetLog.querySelector(".empty")) {
+
     targetLog.innerHTML = "";
+
   }
 
   const target = document.createElement("div");
@@ -1402,9 +1813,14 @@ function appendSentenceToLogs(item) {
   target.className = "line-item";
 
   target.innerHTML = `
-    <span class="line-time">[${escapeHtml(item.time)}]</span>
+
+    <span class="line-time">
+      [${escapeHtml(item.time)}]
+    </span>
+
     <span class="line-text"
       id="dst-${escapeHtml(item.id)}"></span>
+
   `;
 
   target.querySelector(".line-text").textContent =
@@ -1427,7 +1843,9 @@ function updateSentenceTranslationDOM(item) {
   );
 
   if (node) {
+
     node.textContent = item.dst || "";
+
   }
 
 }
@@ -1458,12 +1876,15 @@ ${dst ? "[번역]\n" + dst + "\n\n" : ""}
 처리: ${c.engine || "기록 보존"}${elapsed}`;
 
   }).join("\n\n================================\n\n")
+
     || "구간별 AI 정제 기록 대기 중...";
 
   updateCounts();
 
   if (stickToBottom) {
+
     chunkLog.scrollTop = chunkLog.scrollHeight;
+
   }
 
 }
@@ -1538,14 +1959,19 @@ async function fetchWithTimeout(
   try {
 
     return await fetch(url, {
+
       ...options,
+
       signal: controller.signal
+
     });
 
   } catch (error) {
 
     if (error.name === "AbortError") {
+
       throw new Error("요청 시간 초과");
+
     }
 
     throw error;
@@ -1575,7 +2001,7 @@ function getApiKey() {
 
 
 /* =================================
-   Gemini 공통 API 호출
+   Gemini API
 ================================= */
 
 async function requestGeminiModel(
@@ -1587,7 +2013,9 @@ async function requestGeminiModel(
   const apiKey = getApiKey();
 
   if (!apiKey) {
+
     throw new Error("Gemini API 키가 없습니다.");
+
   }
 
   const maxOutputTokens =
@@ -1659,11 +2087,16 @@ async function requestGeminiModel(
       error.status = res.status;
 
       if (
+
         (res.status === 429 || res.status === 503) &&
+
         attempt === 0
+
       ) {
 
-        await sleep(res.status === 429 ? 1200 : 800);
+        await sleep(
+          res.status === 429 ? 1200 : 800
+        );
 
         continue;
 
@@ -1674,13 +2107,21 @@ async function requestGeminiModel(
     }
 
     const text = data.candidates?.[0]
+
       ?.content?.parts
+
       ?.map(p => p.text || "")
+
       .join("")
+
       .trim() || "";
 
     if (!text) {
-      throw new Error(`${model}: 응답 내용이 비어 있습니다.`);
+
+      throw new Error(
+        `${model}: 응답 내용이 비어 있습니다.`
+      );
+
     }
 
     return {
@@ -1707,48 +2148,63 @@ function isFallbackEligible(error) {
   const status = error.status || 0;
 
   if (
+
     status === 429 ||
+
     status === 503 ||
+
     status === 404
+
   ) {
+
     return true;
+
   }
 
   if (
+
     status === 403 &&
+
     /quota|rate limit|resource exhausted/i.test(error.message)
+
   ) {
+
     return true;
+
   }
 
   return /RESOURCE_EXHAUSTED|quota exceeded|rate limit|overloaded|no longer available|model not found/i
+
     .test(error.message || "");
 
 }
 
 
 /* =================================
-   회의록 전용 모델 자동 선택
+   회의록 모델 자동 선택
 ================================= */
 
 async function callGeminiForMinutes(prompt) {
 
-  // 사용자가 절약 모드를 선택한 경우
-
   if (minutesModelMode.value === "lite") {
 
     return requestGeminiModel(
+
       MODEL_LITE,
+
       prompt,
+
       {
+
         maxOutputTokens: 4096,
+
         timeoutMs: 60000
+
       }
+
     );
 
   }
-
-  // 기본은 3.8 Flash
 
   try {
 
@@ -1771,11 +2227,13 @@ async function callGeminiForMinutes(prompt) {
   } catch (error) {
 
     if (!isFallbackEligible(error)) {
+
       throw error;
+
     }
 
     minutesStatus.textContent =
-      "⚠️ 3.8 Flash 사용 제한 또는 일시적 오류. 3.5 Flash-Lite로 자동 전환합니다.";
+      "⚠️ 3.8 Flash 사용 제한. 3.5 Flash-Lite로 자동 전환합니다.";
 
     minutesStatus.className =
       "action-status loading";
@@ -1862,7 +2320,7 @@ function mergeBrokenLines(text) {
 
 
 /* =================================
-   실시간 무료 번역
+   무료 번역
 ================================= */
 
 async function translateSentenceGoogleFree(
@@ -1902,18 +2360,24 @@ async function translateSentenceGoogleFree(
       );
 
       if (!res.ok) {
+
         throw new Error("번역 서버 오류");
+
       }
 
       const data = await res.json();
 
       const translated =
         Array.isArray(data?.[0])
+
           ? data[0].map(item => item[0] || "").join("")
+
           : "";
 
       if (!translated.trim()) {
+
         throw new Error("번역 결과 없음");
+
       }
 
       return translated.trim();
@@ -1940,13 +2404,156 @@ async function translateSentenceGoogleFree(
 
 
 /* =================================
+   V2.1 음성 출력
+================================= */
+
+function outputTranslationVoice(
+  text,
+  direction = sessionDirection,
+  force = false
+) {
+
+  const clean = String(text || "").trim();
+
+  if (!clean) return;
+
+  lastTranslatedSpeech = {
+
+    text: clean,
+
+    direction
+
+  };
+
+  repeatLastSpeechBtn.disabled = false;
+
+  if (!force && voiceOutputMode.value !== "on") {
+
+    return;
+
+  }
+
+  if (
+
+    !("speechSynthesis" in window) ||
+
+    typeof SpeechSynthesisUtterance === "undefined"
+
+  ) {
+
+    statusText.textContent =
+      "이 브라우저는 음성 출력을 지원하지 않습니다.";
+
+    return;
+
+  }
+
+  const { dst } = getLanguages(direction);
+
+  const utterance =
+    new SpeechSynthesisUtterance(clean);
+
+  utterance.lang =
+    dst === "en" ? "en-US" : "ko-KR";
+
+  utterance.rate = 1.0;
+
+  utterance.pitch = 1.0;
+
+  utterance.volume = 1.0;
+
+  const voices = speechSynthesis.getVoices();
+
+  const targetLang =
+    utterance.lang.toLowerCase();
+
+  const selectedVoice = voices.find(v =>
+
+    v.lang.toLowerCase() === targetLang
+
+  ) || voices.find(v =>
+
+    v.lang.toLowerCase().startsWith(dst)
+
+  );
+
+  if (selectedVoice) {
+
+    utterance.voice = selectedVoice;
+
+  }
+
+  speechSynthesis.speak(utterance);
+
+}
+
+
+/* =================================
+   마지막 번역 다시 듣기
+================================= */
+
+repeatLastSpeechBtn.addEventListener("click", () => {
+
+  if (!lastTranslatedSpeech) return;
+
+  outputTranslationVoice(
+
+    lastTranslatedSpeech.text,
+
+    lastTranslatedSpeech.direction,
+
+    true
+
+  );
+
+});
+
+
+/* =================================
+   음성 출력 설정
+================================= */
+
+voiceOutputMode.addEventListener("change", () => {
+
+  if (voiceOutputMode.value === "off") {
+
+    if ("speechSynthesis" in window) {
+
+      speechSynthesis.cancel();
+
+    }
+
+  }
+
+  saveSettings();
+
+});
+
+if (
+
+  !("speechSynthesis" in window) ||
+
+  typeof SpeechSynthesisUtterance === "undefined"
+
+) {
+
+  voiceOutputMode.disabled = true;
+
+  repeatLastSpeechBtn.disabled = true;
+
+}
+
+
+/* =================================
    중복 방지
 ================================= */
 
 function normalizeText(text) {
 
   return String(text || "")
+
     .replace(/\s+/g, "")
+
     .trim();
 
 }
@@ -1973,10 +2580,15 @@ async function handleFinalSentence(sentence) {
     sentences[sentences.length - 1];
 
   if (
+
     last &&
+
     normalizeText(last.src) === normalizeText(clean)
+
   ) {
+
     return;
+
   }
 
   const item = {
@@ -1990,7 +2602,9 @@ async function handleFinalSentence(sentence) {
     src: clean,
 
     dst: sessionTranslationEnabled
+
       ? "번역 중..."
+
       : ""
 
   };
@@ -2000,9 +2614,13 @@ async function handleFinalSentence(sentence) {
   pendingRecords.push(item);
 
   bufferInput.value = (
+
     bufferInput.value +
+
     (bufferInput.value ? "\n" : "") +
+
     clean
+
   ).trim();
 
   saveBuffer();
@@ -2016,8 +2634,11 @@ async function handleFinalSentence(sentence) {
   try {
 
     item.dst = await translateSentenceGoogleFree(
+
       clean,
+
       sessionDirection
+
     );
 
   } catch {
@@ -2029,6 +2650,24 @@ async function handleFinalSentence(sentence) {
   saveState();
 
   updateSentenceTranslationDOM(item);
+
+  if (
+
+    item.dst &&
+
+    item.dst !== "번역 실패"
+
+  ) {
+
+    outputTranslationVoice(
+
+      item.dst,
+
+      sessionDirection
+
+    );
+
+  }
 
 }
 
@@ -2056,13 +2695,19 @@ function extractRefinedSource(text, fallbackRaw) {
     try {
 
       const parsed = JSON.parse(
+
         clean.slice(start, end + 1)
+
       );
 
       if (
+
         parsed &&
+
         typeof parsed.refinedSource === "string" &&
+
         parsed.refinedSource.trim()
+
       ) {
 
         return parsed.refinedSource.trim();
@@ -2074,20 +2719,27 @@ function extractRefinedSource(text, fallbackRaw) {
   }
 
   const match = clean.match(
+
     /"refinedSource"\s*:\s*"([\s\S]*?)"\s*}/
+
   );
 
   if (match && match[1]) {
 
     return match[1]
+
       .replace(/\\n/g, "\n")
+
       .replace(/\\"/g, '"')
+
       .trim();
 
   }
 
   if (!clean.startsWith("{") && clean.length > 0) {
+
     return clean;
+
   }
 
   return fallbackRaw;
@@ -2152,9 +2804,13 @@ async function refineChunk(snapshot, label, order) {
           .map(r => r.dst)
 
           .filter(d =>
+
             d &&
+
             d !== "번역 중..." &&
+
             d !== "번역 실패"
+
           )
 
           .join("\n")
@@ -2295,10 +2951,10 @@ async function refineChunk(snapshot, label, order) {
 function enqueueChunk(snapshot, label, order) {
 
   if (!snapshot.raw.trim()) {
-    return chunkQueue;
-  }
 
-  // 해당 구간의 번역이 모두 끝날 때까지 기다림
+    return chunkQueue;
+
+  }
 
   const waitTranslation = translationQueue;
 
@@ -2331,8 +2987,11 @@ function getMergedTexts() {
   if (!session) {
 
     return {
+
       source: "",
+
       translation: ""
+
     };
 
   }
@@ -2340,8 +2999,11 @@ function getMergedTexts() {
   const chunks = getSessionChunks(session.id)
 
     .map((c, i) => ({
+
       ...c,
+
       _order: c.order || i + 1
+
     }))
 
     .sort((a, b) => a._order - b._order);
@@ -2367,9 +3029,13 @@ function getMergedTexts() {
     return {
 
       source: mergeBrokenLines(
+
         getSessionSentences(session.id)
+
           .map(s => s.src)
+
           .join("\n")
+
       ),
 
       translation: getSessionSentences(session.id)
@@ -2377,9 +3043,13 @@ function getMergedTexts() {
         .map(s => s.dst)
 
         .filter(d =>
+
           d &&
+
           d !== "번역 중..." &&
+
           d !== "번역 실패"
+
         )
 
         .join("\n")
@@ -2400,7 +3070,7 @@ function getMergedTexts() {
 
 
 /* =================================
-   최종 AI 회의록
+   회의록 상태
 ================================= */
 
 function setMinutesStatus(message, type = "info") {
@@ -2410,10 +3080,17 @@ function setMinutesStatus(message, type = "info") {
   minutesStatus.className = "action-status";
 
   if (type !== "info") {
+
     minutesStatus.classList.add(type);
+
   }
 
 }
+
+
+/* =================================
+   최종 AI 회의록
+================================= */
 
 async function buildFinalMinutes() {
 
@@ -2461,36 +3138,42 @@ async function buildFinalMinutes() {
   const translationEnabled =
     session.translationEnabled !== false;
 
-  // 회의록은 원칙적으로 한국어 작성
-
   const outputLanguage =
+
     src === "ko" ||
+
     (translationEnabled && dst === "ko")
 
       ? "한국어"
 
       : "영어";
 
-  // 영어 원문 → 한국어 번역이 완료된 경우
-  // 한국어 번역문을 회의록 입력으로 사용
-
   const useTranslationOnly =
+
     translationEnabled &&
+
     src === "en" &&
+
     dst === "ko" &&
+
     Boolean(merged.translation.trim());
 
   const inputBody = (
 
     useTranslationOnly
+
       ? merged.translation
+
       : merged.source
 
   ).slice(-35000);
 
   const toneDesc =
+
     toneEl.value === "business"
+
       ? "전문적인 비즈니스 회의체"
+
       : "간결하고 자연스러운 대화체";
 
   const prompt = [
@@ -2547,10 +3230,13 @@ async function buildFinalMinutes() {
 
     const fallbackMessage =
       result.fallbackFrom
+
         ? "\n[사용 제한으로 Flash-Lite 자동 전환]"
+
         : "";
 
     session.minutes =
+
       `[사용 모델: ${result.model}]${fallbackMessage}\n\n${result.text}`;
 
     session.finalMode = "minutes";
@@ -2563,7 +3249,7 @@ async function buildFinalMinutes() {
 
       result.fallbackFrom
 
-        ? "✅ 회의록 작성 완료. 3.8 Flash 사용 제한으로 3.5 Flash-Lite가 작성했습니다."
+        ? "✅ 회의록 작성 완료. Flash-Lite가 작성했습니다."
 
         : `✅ 회의록 작성 완료. 사용 모델: ${result.model}`,
 
@@ -2593,6 +3279,11 @@ minutesBtn.addEventListener(
   buildFinalMinutes
 );
 
+
+/* =================================
+   스크립트 저장 모드
+================================= */
+
 scriptOnlyBtn.addEventListener("click", () => {
 
   const session = getActiveSession();
@@ -2604,8 +3295,11 @@ scriptOnlyBtn.addEventListener("click", () => {
   saveState();
 
   setMinutesStatus(
+
     "구간 스크립트 저장 모드로 설정되었습니다. 파일 저장을 눌러주세요.",
+
     "success"
+
   );
 
 });
@@ -2652,13 +3346,19 @@ if (SR) {
 
     const startIdx =
       Number.isInteger(event.resultIndex)
+
         ? event.resultIndex
+
         : 0;
 
     for (
+
       let i = startIdx;
+
       i < event.results.length;
+
       i++
+
     ) {
 
       const text =
@@ -2667,7 +3367,9 @@ if (SR) {
       if (event.results[i].isFinal) {
 
         if (text.trim()) {
+
           finals.push(text.trim());
+
         }
 
       } else {
@@ -2706,9 +3408,13 @@ if (SR) {
     sttStartPending = false;
 
     if (
+
       event.error === "not-allowed" ||
+
       event.error === "service-not-allowed" ||
+
       event.error === "audio-capture"
+
     ) {
 
       finishRecording(
@@ -2822,11 +3528,17 @@ function scheduleSTTRestart(delay = 350) {
   restartTimer = setTimeout(() => {
 
     if (
+
       !isRunning ||
+
       isRecognizing ||
+
       sttStartPending
+
     ) {
+
       return;
+
     }
 
     startSTT();
@@ -2890,7 +3602,9 @@ wakeLockBtn.addEventListener("click", async () => {
     if (!keepAwake) {
 
       if (!("wakeLock" in navigator)) {
+
         throw new Error("미지원");
+
       }
 
       wakeLock =
@@ -2945,13 +3659,19 @@ document.addEventListener(
     if (document.visibilityState === "visible") {
 
       if (isRunning && !isRecognizing) {
+
         scheduleSTTRestart(350);
+
       }
 
       if (
+
         keepAwake &&
+
         !wakeLock &&
+
         "wakeLock" in navigator
+
       ) {
 
         try {
@@ -3004,12 +3724,12 @@ startBtn.addEventListener("click", () => {
 
   let session = getActiveSession();
 
-  // 종료된 회의라면 새 세션 생성
-
   if (!session || session.endedAt) {
 
     const draft = session
+
       ? ""
+
       : bufferInput.value;
 
     session = createSession(
@@ -3023,8 +3743,6 @@ startBtn.addEventListener("click", () => {
     );
 
   } else {
-
-    // 중단된 미완료 세션 복구
 
     directionEl.value = session.direction;
 
@@ -3068,6 +3786,8 @@ startBtn.addEventListener("click", () => {
 
   sessionSelect.disabled = true;
 
+  sessionNameInput.disabled = true;
+
   updateSessionSelector();
 
   startSTT();
@@ -3082,11 +3802,15 @@ startBtn.addEventListener("click", () => {
       now - sessionStartMs;
 
     const remain = Math.max(
+
       0,
+
       chunkMs - (now - lastChunkMs)
+
     );
 
     timerInfo.textContent =
+
       `경과 ${fmtDuration(elapsed)} / 다음 구간 ${fmtDuration(remain)}`;
 
     if (now - lastChunkMs >= chunkMs) {
@@ -3100,9 +3824,13 @@ startBtn.addEventListener("click", () => {
         chunkSequence++;
 
         enqueueChunk(
+
           snapshot,
+
           `구간 ${chunkSequence}`,
+
           chunkSequence
+
         );
 
       }
@@ -3148,19 +3876,13 @@ async function finishRecording(reason = "") {
 
     stopSTT();
 
-    // STT 최종 결과 수신 대기
-
     await ended;
 
     interimTranscript = "";
 
     renderInterim();
 
-    // 모든 번역 완료 대기
-
     await translationQueue;
-
-    // 마지막 구간 처리
 
     const snapshot = takeSegment();
 
@@ -3169,14 +3891,16 @@ async function finishRecording(reason = "") {
       chunkSequence++;
 
       enqueueChunk(
+
         snapshot,
+
         `종료 구간 ${chunkSequence}`,
+
         chunkSequence
+
       );
 
     }
-
-    // 구간 AI 처리 완료 대기
 
     await chunkQueue;
 
@@ -3198,7 +3922,9 @@ async function finishRecording(reason = "") {
     postStopActions.hidden = false;
 
     statusText.textContent =
+
       reason ||
+
       "정리 완료! 핵심 AI 회의록 작성 또는 파일 저장을 선택하세요.";
 
   } catch (error) {
@@ -3222,9 +3948,13 @@ async function finishRecording(reason = "") {
 
     sessionSelect.disabled = false;
 
+    sessionNameInput.disabled = false;
+
     isFinalizing = false;
 
     updateTimerIdle();
+
+    syncFilenameFromSession();
 
   }
 
@@ -3238,14 +3968,17 @@ stopBtn.addEventListener("click", () => {
 
 
 /* =================================
-   파일 저장
+   파일 다운로드
 ================================= */
 
 function downloadTextFile(filename, content) {
 
   const blob = new Blob(
+
     ["\uFEFF", content],
+
     { type: "text/plain;charset=utf-8" }
+
   );
 
   const url = URL.createObjectURL(blob);
@@ -3263,15 +3996,18 @@ function downloadTextFile(filename, content) {
   a.remove();
 
   setTimeout(
+
     () => URL.revokeObjectURL(url),
+
     2000
+
   );
 
 }
 
 
 /* =================================
-   내보내기 데이터 생성
+   내보내기 데이터
 ================================= */
 
 function buildExportBody() {
@@ -3279,7 +4015,9 @@ function buildExportBody() {
   const session = getActiveSession();
 
   if (!session) {
+
     return "회의 기록이 없습니다.";
+
   }
 
   const sentences =
@@ -3318,9 +4056,11 @@ ${c.refinedTranslation || ""}`)
 
   return [
 
-    "=== 실시간 통역 회의록 V2.0 ===",
+    "=== 실시간 통역 회의록 V2.1 ===",
 
     "",
+
+    `[회의명] ${session.name || "회의"}`,
 
     `[회의 시작] ${session.startedAt || ""}`,
 
@@ -3333,7 +4073,9 @@ ${c.refinedTranslation || ""}`)
     "[최종 회의록]",
 
     minutesBox.value.trim() ||
+
       session.minutes ||
+
       "작성 생략",
 
     "",
@@ -3377,14 +4119,14 @@ ${c.refinedTranslation || ""}`)
 
 backupBtn.addEventListener("click", () => {
 
-  const base = (
-    filenameInput.value.trim() ||
-    defaultFilename()
-  ).replace(/[\\/:*?"<>|]/g, "_");
+  const base = getExportFilename();
 
   downloadTextFile(
+
     `${base}_backup.txt`,
+
     buildExportBody()
+
   );
 
   statusText.textContent =
@@ -3394,23 +4136,19 @@ backupBtn.addEventListener("click", () => {
 
 
 /* =================================
-   파일 저장
+   일반 파일 저장
 ================================= */
 
 exportBtn.addEventListener("click", () => {
 
-  const base = (
-
-    filenameInput.value.trim() ||
-    defaultFilename()
-
-  )
-    .replace(/[\\/:*?"<>|]/g, "_")
-    .replace(/\.txt$/i, "");
+  const base = getExportFilename();
 
   downloadTextFile(
+
     `${base}.txt`,
+
     buildExportBody()
+
   );
 
   statusText.textContent =
@@ -3428,9 +4166,13 @@ clearBtn.addEventListener("click", () => {
   if (isRunning || isFinalizing) return;
 
   if (!confirm(
+
     "저장된 모든 회의 기록과 세션을 초기화하시겠습니까?"
+
   )) {
+
     return;
+
   }
 
   state = {
@@ -3455,9 +4197,23 @@ clearBtn.addEventListener("click", () => {
 
   chunkQueue = Promise.resolve();
 
+  lastTranslatedSpeech = null;
+
+  repeatLastSpeechBtn.disabled = true;
+
+  if ("speechSynthesis" in window) {
+
+    speechSynthesis.cancel();
+
+  }
+
   bufferInput.value = "";
 
   minutesBox.value = "";
+
+  sessionNameInput.value = "";
+
+  filenameManuallyEdited = false;
 
   localStorage.removeItem(STATE_STORAGE);
 
@@ -3465,13 +4221,29 @@ clearBtn.addEventListener("click", () => {
 
   localStorage.removeItem(BUFFER_STORAGE);
 
-  // 회의별 버퍼 삭제
+  localStorage.removeItem(
+    "studio_session_name_draft_v21"
+  );
 
-  for (let i = localStorage.length - 1; i >= 0; i--) {
+  for (
+
+    let i = localStorage.length - 1;
+
+    i >= 0;
+
+    i--
+
+  ) {
 
     const key = localStorage.key(i);
 
-    if (key && key.startsWith(BUFFER_PREFIX)) {
+    if (
+
+      key &&
+
+      key.startsWith(BUFFER_PREFIX)
+
+    ) {
 
       localStorage.removeItem(key);
 
@@ -3486,6 +4258,8 @@ clearBtn.addEventListener("click", () => {
   renderAll();
 
   postStopActions.hidden = true;
+
+  syncFilenameFromSession();
 
   setMinutesStatus(
     "회의 기록이 초기화되었습니다."
