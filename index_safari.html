@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Safari 전용 실시간 통역 · 회의록 스튜디오</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", sans-serif; }
+    body { max-width: 720px; margin: 12px auto; padding: 10px; background: #f1f5f9; color: #0f172a; }
+    .card { background: #fff; padding: 16px; border-radius: 16px; box-shadow: 0 5px 18px rgba(0,0,0,.07); }
+    h2 { margin: 0 0 12px; font-size: 19px; text-align: center; }
+    .safari-guide {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a;
+      border-radius: 12px; padding: 11px 13px; font-size: 13px; line-height: 1.55; margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, button, textarea { border-radius: 10px; border: 1px solid #cbd5e1; font-size: 14px; }
+    input { flex: 1; min-width: 150px; padding: 11px 12px; }
+    select { flex: 1; min-width: 130px; padding: 11px 12px; background: #fff; }
+    button { padding: 11px 12px; background: #fff; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .primary { background: #2563eb; color: #fff; border: none; font-weight: 700; }
+    .danger { background: #dc2626; color: #fff; border: none; font-weight: 700; }
+    .green { background: #15803d; color: #fff; border: none; font-weight: 700; }
+    .dark { background: #334155; color: #fff; border: none; font-weight: 700; }
+    .subtle { background: #e2e8f0; color: #0f172a; border: none; font-weight: 700; }
+    .label { font-size: 15px; font-weight: 700; margin: 14px 0 6px; color: #475569; }
+    .hint { font-size: 12px; color: #64748b; line-height: 1.5; margin: 4px 0 8px; }
+    .status {
+      font-size: 13px; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0;
+      border-radius: 10px; padding: 11px; text-align: center; margin: 10px 0 12px;
+    }
+    .split-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 10px; }
+    @media(min-width:700px) { .split-grid { grid-template-columns: 1fr 1fr; } }
+    .box {
+      min-height: 150px; max-height: 300px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 6px 14px; font-size: 15px; line-height: 1.55; border-radius: 14px; overflow-wrap: anywhere;
+    }
+    .source-box { background: #101b31; color: #f1f5f9; }
+    .target-box { background: #07364e; color: #e0f7ff; }
+    .line-item { padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.15); }
+    .line-item:last-child { border-bottom: none; }
+    .line-time { color: #94a9c2; font-size: 13px; margin-right: 8px; }
+    .live-item { padding: 9px 0; color: #facc15; font-size: 15px; }
+    .empty { color: #94a3b8; padding: 18px 0; font-size: 14px; }
+    textarea { width: 100%; padding: 11px; line-height: 1.55; resize: vertical; }
+    .chunk-box {
+      background: #e8eef6; color: #172033; border-radius: 10px; min-height: 100px; max-height: 220px;
+      padding: 11px; white-space: pre-wrap; overflow-y: auto; font-size: 14px; line-height: 1.6;
+    }
+    .minutes { background: #f8fafc; border: 1px solid #cbd5e1; min-height: 220px; }
+    .meta { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; margin-top: 10px; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h2>🍎 Safari 전용 실시간 통역 · 회의록 스튜디오</h2>
+
+  <div class="safari-guide">
+    <strong>Safari 자체 번역 사용법 (무료 · API 호출 0회)</strong><br />
+    1. 먼저 아래 <strong>통역 방향</strong>을 선택하세요.<br />
+    2. iPhone Safari 주소창 왼쪽 <strong>페이지 메뉴(≡ / 가A) → '웹 사이트 번역'</strong>을 켭니다.<br />
+    3. 아래 <strong>원문 박스</strong>는 고정(<code>translate="no"</code>)되고, <strong>번역 박스</strong>만 Safari가 자동으로 번역합니다.
+  </div>
+
+  <div class="row" translate="no">
+    <input type="password" id="apiKeyInput" placeholder="Gemini API 키 (구간 정제 · 회의록 전용)" />
+    <button id="saveKeyBtn" class="primary" type="button">저장</button>
+    <button id="clearKeyBtn" class="subtle" type="button">삭제</button>
+  </div>
+
+  <div class="row" translate="no">
+    <select id="direction">
+      <option value="en-ko">영어 원문 → 한국어 (Safari 번역)</option>
+      <option value="ko-en">한국어 원문 → 영어 (Safari 번역)</option>
+    </select>
+    <select id="chunkInterval">
+      <option value="10">정제 주기 10분</option>
+      <option value="5">정제 주기 5분</option>
+      <option value="2">정제 주기 2분</option>
+    </select>
+  </div>
+
+  <div class="row" translate="no">
+    <select id="chunkRefineMode">
+      <option value="off">⚡ AI 구간 정제 OFF (권장)</option>
+      <option value="on">✨ AI 구간 정제 ON (원문+번역 정제)</option>
+    </select>
+    <button id="wakeLockBtn" type="button">💡 화면유지 OFF</button>
+  </div>
+
+  <div class="row" translate="no">
+    <button id="startBtn" class="primary" type="button" style="flex:1;min-height:52px;">▶ 시작</button>
+    <button id="stopBtn" class="danger" type="button" style="flex:1;min-height:52px;" disabled>■ 종료 및 정리</button>
+  </div>
+
+  <div class="status" id="statusText" translate="no">대기 중 — 시작을 누르고 Safari 웹 사이트 번역을 켜세요.</div>
+
+  <div class="split-grid">
+    <section>
+      <div class="label" translate="no">📝 원문 문장 로그 (원문 고정)</div>
+      <div id="sourceLog" class="box source-box" translate="no"></div>
+    </section>
+    <section>
+      <div class="label" translate="no">🌐 Safari 자동 번역 영역</div>
+      <div id="targetLog" class="box target-box" translate="yes" lang="en"></div>
+    </section>
+  </div>
+  <div class="hint" translate="no">
+    ※ 영어 회의(영어→한국어)일 때 Safari에서 '한국어로 번역'을 켜면 파란 박스 문장들이 실시간으로 한국어로 바뀝니다.
+  </div>
+
+  <div class="label" translate="no">현재 구간 발화 / 수동 붙여넣기</div>
+  <textarea id="bufferInput" rows="3" translate="no" placeholder="실시간 STT가 쌓이며, 음성 메모 텍스트를 직접 붙여넣을 수도 있습니다."></textarea>
+
+  <div class="label" translate="no">구간별 AI 정제 기록</div>
+  <div id="chunkLog" class="chunk-box" translate="no"></div>
+
+  <div class="row" style="margin-top:12px;" translate="no">
+    <button id="minutesBtn" class="green" type="button" style="flex:1;min-height:48px;">📋 핵심 AI 회의록 작성</button>
+    <button id="exportBtn" class="dark" type="button" style="flex:1;min-height:48px;">💾 .txt 저장</button>
+    <button id="clearBtn" type="button">초기화</button>
+  </div>
+
+  <div class="label" translate="no">최종 회의록 (직접 수정 가능)</div>
+  <textarea id="minutesBox" class="minutes" rows="10" translate="no" placeholder="회의 종료 후 [핵심 AI 회의록 작성]을 누르면 생성됩니다."></textarea>
+
+  <div class="meta" translate="no">
+    <span id="timerInfo">경과 00:00 / 다음 구간 10:00</span>
+    <span id="chunkCount">문장 0건 · 구간 0건</span>
+  </div>
+</div>
+
+<script>
+  const KEY_STORAGE = "gemini_translator_api_key";
+  const STATE_STORAGE = "studio_safari_state_v1";
+  const MODEL_LITE = "gemini-3.5-flash-lite";
+  const MODEL_FLASH = "gemini-3.8-flash";
+
+  const $ = id => document.getElementById(id);
+  const apiKeyInput = $("apiKeyInput");
+  const saveKeyBtn = $("saveKeyBtn");
+  const clearKeyBtn = $("clearKeyBtn");
+  const directionEl = $("direction");
+  const chunkIntervalEl = $("chunkInterval");
+  const chunkRefineMode = $("chunkRefineMode");
+  const wakeLockBtn = $("wakeLockBtn");
+  const startBtn = $("startBtn");
+  const stopBtn = $("stopBtn");
+  const statusText = $("statusText");
+  const sourceLog = $("sourceLog");
+  const targetLog = $("targetLog");
+  const bufferInput = $("bufferInput");
+  const chunkLog = $("chunkLog");
+  const minutesBtn = $("minutesBtn");
+  const exportBtn = $("exportBtn");
+  const clearBtn = $("clearBtn");
+  const minutesBox = $("minutesBox");
+  const timerInfo = $("timerInfo");
+  const chunkCount = $("chunkCount");
+
+  let state = JSON.parse(localStorage.getItem(STATE_STORAGE) || '{"sentences":[],"chunks":[],"minutes":""}');
+  let isRunning = false;
+  let sessionStartMs = 0;
+  let lastChunkMs = 0;
+  let tickTimer = null;
+  let restartTimer = null;
+  let recognition = null;
+  let isRecognizing = false;
+  let wakeLock = null;
+  let interimTranscript = "";
+  let chunkSequence = state.chunks.length || 0;
+  let isProcessingChunk = false;
+
+  apiKeyInput.value = localStorage.getItem(KEY_STORAGE) || "";
+
+  function saveState() {
+    try { localStorage.setItem(STATE_STORAGE, JSON.stringify(state)); } catch {}
+  }
+
+  function nowClock() {
+    return new Date().toLocaleTimeString("ko-KR", { hour12: false });
+  }
+
+  function fmtDuration(ms) {
+    const sec = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function syncTargetLangAttribute() {
+    const src = directionEl.value.split("-")[0];
+    targetLog.setAttribute("lang", src);
+    document.documentElement.setAttribute("lang", src === "en" ? "en" : "ko");
+  }
+  syncTargetLangAttribute();
+
+  directionEl.addEventListener("change", () => {
+    syncTargetLangAttribute();
+    if (isRunning && recognition) {
+      try { recognition.stop(); } catch {}
+      scheduleSTTRestart(300);
+    }
+  });
+
+  function renderLogs() {
+    sourceLog.replaceChildren();
+    targetLog.replaceChildren();
+
+    if (!state.sentences.length) {
+      const e1 = document.createElement("div");
+      e1.className = "empty";
+      e1.textContent = "음성인식 대기 중...";
+      const e2 = document.createElement("div");
+      e2.className = "empty";
+      e2.textContent = "여기에 들어온 문장을 Safari가 번역합니다.";
+      sourceLog.appendChild(e1);
+      targetLog.appendChild(e2);
+    } else {
+      state.sentences.forEach(item => {
+        const rowSrc = document.createElement("div");
+        rowSrc.className = "line-item";
+        rowSrc.innerHTML = `<span class="line-time">[${item.time}]</span>`;
+        const t1 = document.createElement("span");
+        t1.textContent = item.src;
+        rowSrc.appendChild(t1);
+        sourceLog.appendChild(rowSrc);
+
+        const rowDst = document.createElement("div");
+        rowDst.className = "line-item";
+        rowDst.setAttribute("lang", item.srcLang || "en");
+        const timeSpan = document.createElement("span");
+        timeSpan.className = "line-time";
+        timeSpan.setAttribute("translate", "no");
+        timeSpan.textContent = `[${item.time}]`;
+        const t2 = document.createElement("span");
+        t2.textContent = item.src;
+        rowDst.append(timeSpan, t2);
+        targetLog.appendChild(rowDst);
+      });
+    }
+
+    if (interimTranscript.trim()) {
+      const live = document.createElement("div");
+      live.className = "live-item";
+      live.textContent = `● [${nowClock()}] ${interimTranscript}`;
+      sourceLog.appendChild(live);
+    }
+
+    sourceLog.scrollTop = sourceLog.scrollHeight;
+    targetLog.scrollTop = targetLog.scrollHeight;
+    chunkCount.textContent = `문장 ${state.sentences.length}건 · 구간 ${state.chunks.length}건`;
+  }
+
+  function renderChunks() {
+    chunkLog.textContent = state.chunks.length
+      ? state.chunks.map(c => {
+          const src = c.refinedSource || c.text || "";
+          const dst = c.refinedTranslation ? `\n[정제 번역]\n${c.refinedTranslation}` : "";
+          return `【${c.label}】 (${c.engine})\n[교정 원문]\n${src}${dst}`;
+        }).join("\n\n--------------------\n\n")
+      : "구간별 AI 정제 기록 대기 중...";
+    chunkLog.scrollTop = chunkLog.scrollHeight;
+  }
+
+  function renderAll() {
+    renderLogs();
+    renderChunks();
+    minutesBox.value = state.minutes || "";
+  }
+  renderAll();
+
+  saveKeyBtn.addEventListener("click", () => {
+    const key = apiKeyInput.value.trim();
+    if (!key) return;
+    localStorage.setItem(KEY_STORAGE, key);
+    statusText.textContent = "Gemini API 키가 저장되었습니다.";
+  });
+
+  clearKeyBtn.addEventListener("click", () => {
+    localStorage.removeItem(KEY_STORAGE);
+    apiKeyInput.value = "";
+    statusText.textContent = "Gemini API 키가 삭제되었습니다.";
+  });
+
+  wakeLockBtn.addEventListener("click", async () => {
+    try {
+      if (!wakeLock && "wakeLock" in navigator) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLockBtn.textContent = "💡 화면유지 ON";
+        wakeLock.addEventListener("release", () => {
+          wakeLock = null;
+          wakeLockBtn.textContent = "💡 화면유지 OFF";
+        });
+      } else if (wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+        wakeLockBtn.textContent = "💡 화면유지 OFF";
+      }
+    } catch {
+      statusText.textContent = "이 iOS 버전은 화면유지 잠금을 지원하지 않습니다.";
+    }
+  });
+
+  async function requestGemini(model, prompt, maxOutputTokens = 4096) {
+    const apiKey = apiKeyInput.value.trim() || localStorage.getItem(KEY_STORAGE);
+    if (!apiKey) throw new Error("Gemini API 키가 없습니다.");
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.2, maxOutputTokens }
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${model} (${res.status}): ${data.error?.message || "오류"}`);
+    return data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim() || "";
+  }
+
+  async function refineChunk(rawText, label) {
+    const clean = rawText.trim();
+    if (!clean || isProcessingChunk) return;
+    isProcessingChunk = true;
+
+    const dir = directionEl.value;
+    const targetLangText = dir === "ko-en" ? "영어" : "한국어";
+    let refinedSource = clean;
+    let refinedTranslation = "";
+    let engine = "원문 보존 (정제 OFF)";
+
+    if (chunkRefineMode.value === "on") {
+      try {
+        statusText.textContent = `${label} Gemini 3.5 Flash-Lite 원문·번역 정제 중...`;
+        const prompt = [
+          "당신은 회의 STT 교정 및 번역 정제기입니다. 요약하거나 없는 내용을 추가하지 마세요.",
+          `1) refinedSource: 끊어진 문장과 STT 오탈자·띄어쓰기·문장부호만 교정하세요.`,
+          `2) refinedTranslation: 교정된 원문 전체를 자연스러운 ${targetLangText}로 번역하세요.`,
+          '반드시 JSON으로만 출력하세요: {"refinedSource":"...","refinedTranslation":"..."}',
+          "",
+          clean
+        ].join("\n");
+
+        const rawOut = await requestGemini(MODEL_LITE, prompt, 4096);
+        const cleanedJson = rawOut.replace(/```json|```/gi, "").trim();
+        const match = cleanedJson.match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          if (parsed.refinedSource) refinedSource = String(parsed.refinedSource).trim();
+          if (parsed.refinedTranslation) refinedTranslation = String(parsed.refinedTranslation).trim();
+        } else {
+          refinedSource = cleanedJson || clean;
+        }
+        engine = `Gemini 3.5 Flash-Lite (${dir})`;
+      } catch (e) {
+        engine = `정제 실패(원문 보존): ${e.message}`;
+      }
+    }
+
+    state.chunks.push({
+      label,
+      engine,
+      refinedSource,
+      refinedTranslation,
+      text: refinedSource
+    });
+    saveState();
+    renderChunks();
+    isProcessingChunk = false;
+  }
+
+  async function buildMinutes() {
+    const source = state.chunks.map(c => `[${c.label}]\n${c.text}`).join("\n\n")
+      || state.sentences.map(s => `[${s.time}] ${s.src}`).join("\n")
+      || bufferInput.value.trim();
+
+    if (!source) {
+      statusText.textContent = "회의록으로 정리할 내용이 없습니다.";
+      return;
+    }
+
+    minutesBtn.disabled = true;
+    statusText.textContent = "핵심 AI 회의록 작성 중...";
+
+    const prompt = [
+      "다음 회의 내용을 바탕으로 한국어 비즈니스 회의록을 작성하세요.",
+      "없는 내용은 추측하지 말고 미정으로 표기하세요.",
+      "구성: 1. 회의 개요 / 2. 핵심 요약 / 3. 주요 논의 사항 / 4. 결정 사항 / 5. 실행 과제(담당자·기한)",
+      "",
+      source
+    ].join("\n");
+
+    try {
+      let text = "";
+      let used = MODEL_FLASH;
+      try {
+        text = await requestGemini(MODEL_FLASH, prompt, 8192);
+      } catch {
+        used = MODEL_LITE;
+        text = await requestGemini(MODEL_LITE, prompt, 8192);
+      }
+      state.minutes = `[사용 모델: ${used}]\n\n${text}`;
+      saveState();
+      minutesBox.value = state.minutes;
+      statusText.textContent = `회의록 작성 완료 (${used})`;
+    } catch (e) {
+      statusText.textContent = `회의록 작성 실패: ${e.message}`;
+    } finally {
+      minutesBtn.disabled = false;
+    }
+  }
+
+  minutesBtn.addEventListener("click", buildMinutes);
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) {
+    recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isRecognizing = true;
+      if (isRunning) statusText.textContent = "🎙️ Safari 실시간 음성인식 중";
+    };
+
+    recognition.onresult = event => {
+      let interim = "";
+      const finals = [];
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          if (transcript.trim()) finals.push(transcript.trim());
+        } else {
+          interim += transcript;
+        }
+      }
+      interimTranscript = interim.trim();
+
+      const srcLang = directionEl.value.split("-")[0];
+      finals.forEach(text => {
+        state.sentences.push({ time: nowClock(), src: text, srcLang });
+        bufferInput.value = (bufferInput.value ? bufferInput.value + "\n" : "") + text;
+      });
+      if (finals.length) saveState();
+      renderLogs();
+    };
+
+    recognition.onerror = event => {
+      isRecognizing = false;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        isRunning = false;
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        statusText.textContent = "마이크 권한이 차단되었습니다. Safari 설정에서 허용해 주세요.";
+        return;
+      }
+      if (isRunning) scheduleSTTRestart(500);
+    };
+
+    recognition.onend = () => {
+      isRecognizing = false;
+      if (isRunning) scheduleSTTRestart(350);
+    };
+  } else {
+    statusText.textContent = "이 브라우저는 음성인식을 지원하지 않습니다.";
+    startBtn.disabled = true;
+  }
+
+  function scheduleSTTRestart(delay = 350) {
+    if (!isRunning || !recognition) return;
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(() => {
+      if (!isRunning || isRecognizing) return;
+      const src = directionEl.value.split("-")[0];
+      recognition.lang = src === "ko" ? "ko-KR" : "en-US";
+      try { recognition.start(); } catch {}
+    }, delay);
+  }
+
+  startBtn.addEventListener("click", () => {
+    if (!recognition) return;
+    isRunning = true;
+    sessionStartMs = Date.now();
+    lastChunkMs = sessionStartMs;
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    statusText.textContent = "🎙️ 실시간 음성인식 시작 (Safari 번역 활성화 권장)";
+
+    const src = directionEl.value.split("-")[0];
+    recognition.lang = src === "ko" ? "ko-KR" : "en-US";
+    try { recognition.start(); } catch { scheduleSTTRestart(400); }
+
+    const chunkMs = Number(chunkIntervalEl.value) * 60 * 1000;
+    clearInterval(tickTimer);
+    tickTimer = setInterval(async () => {
+      const now = Date.now();
+      timerInfo.textContent = `경과 ${fmtDuration(now - sessionStartMs)} / 다음 구간 ${fmtDuration(chunkMs - (now - lastChunkMs))}`;
+      if (now - lastChunkMs >= chunkMs && bufferInput.value.trim() && !isProcessingChunk) {
+        const snap = bufferInput.value;
+        bufferInput.value = "";
+        lastChunkMs = now;
+        chunkSequence++;
+        await refineChunk(snap, `구간 ${chunkSequence}`);
+      }
+    }, 1000);
+  });
+
+  stopBtn.addEventListener("click", async () => {
+    isRunning = false;
+    clearInterval(tickTimer);
+    clearTimeout(restartTimer);
+    try { recognition.stop(); } catch {}
+    interimTranscript = "";
+    startBtn.disabled = false;
+    stopBtn.disabled = true;
+
+    if (bufferInput.value.trim()) {
+      const snap = bufferInput.value;
+      bufferInput.value = "";
+      chunkSequence++;
+      await refineChunk(snap, `종료 구간 ${chunkSequence}`);
+    }
+    renderAll();
+    statusText.textContent = "종료 완료 — [핵심 AI 회의록 작성] 또는 [.txt 저장]을 누르세요.";
+  });
+
+  exportBtn.addEventListener("click", () => {
+    const srcText = state.sentences.map(s => `[${s.time}] ${s.src}`).join("\n");
+    const body = [
+      "=== Safari 전용 회의록 ===",
+      "",
+      "[최종 회의록]",
+      minutesBox.value || "작성 전",
+      "",
+      "[구간별 정제 기록]",
+      chunkLog.textContent,
+      "",
+      "[원문 문장 로그]",
+      srcText
+    ].join("\n");
+    const blob = new Blob(["\uFEFF", body], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `meeting_safari_${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    if (isRunning) return;
+    if (!confirm("저장된 기록을 모두 초기화할까요?")) return;
+    state = { sentences: [], chunks: [], minutes: "" };
+    bufferInput.value = "";
+    chunkSequence = 0;
+    localStorage.removeItem(STATE_STORAGE);
+    renderAll();
+    statusText.textContent = "초기화되었습니다.";
+  });
+</script>
+</body>
+</html>
